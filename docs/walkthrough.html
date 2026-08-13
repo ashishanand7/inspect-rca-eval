@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Interactive walkthrough of inspect-rca-eval: architecture, fixture analysis, scorer behavior, and interview-ready insights.">
+  <title>Inspect RCA Eval — Interactive Walkthrough</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: light-dark(#f3efe6, #0c1218);
+      --surface: light-dark(#fffdf8, #131c24);
+      --surface-strong: light-dark(#17232e, #e6edf2);
+      --ink: light-dark(#17232e, #edf3f6);
+      --muted: light-dark(#5d6870, #9cabb5);
+      --border: light-dark(#d9d2c5, #2b3944);
+      --soft: light-dark(#e9e3d8, #1b2731);
+      --soft-2: light-dark(#dde9e6, #19302f);
+      --accent: light-dark(#c5542d, #ff8c61);
+      --accent-ink: light-dark(#702812, #ffd7c8);
+      --teal: light-dark(#176b68, #61c9c3);
+      --gold: light-dark(#9a6a0a, #e7bc5b);
+      --good: light-dark(#1b6f49, #65cf9a);
+      --bad: light-dark(#a33b33, #ff8278);
+      --shadow: 0 18px 50px light-dark(rgba(48, 38, 24, 0.08), rgba(0, 0, 0, 0.24));
+      --radius: 18px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --serif: Iowan Old Style, Palatino Linotype, Book Antiqua, Palatino, Georgia, serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 8% 3%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 28rem),
+        radial-gradient(circle at 92% 16%, color-mix(in srgb, var(--teal) 10%, transparent), transparent 30rem),
+        var(--page);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.55;
+    }
+    button, select, input { font: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    a { color: var(--teal); }
+    :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 3px; }
+
+    .skip-link {
+      position: absolute;
+      left: 1rem;
+      top: -4rem;
+      z-index: 20;
+      padding: 0.7rem 1rem;
+      border-radius: 10px;
+      background: var(--surface-strong);
+      color: var(--page);
+    }
+    .skip-link:focus { top: 1rem; }
+
+    .shell { width: min(1180px, calc(100% - 2rem)); margin: 0 auto; }
+    .hero { padding: 4.5rem 0 2.2rem; }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.65fr); gap: 2rem; align-items: end; }
+    .eyebrow { margin: 0 0 0.75rem; color: var(--accent); font-family: var(--mono); letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.78rem; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { max-width: 840px; margin-bottom: 1rem; font-family: var(--serif); font-size: clamp(2.5rem, 7vw, 5.6rem); font-weight: 500; line-height: 0.98; letter-spacing: -0.045em; }
+    h2 { margin-bottom: 0.7rem; font-family: var(--serif); font-size: clamp(2rem, 4vw, 3.4rem); font-weight: 500; line-height: 1.06; letter-spacing: -0.035em; }
+    h3 { margin-bottom: 0.45rem; font-size: 1rem; font-weight: 500; }
+    .lede { max-width: 760px; margin-bottom: 1.4rem; color: var(--muted); font-size: clamp(1.02rem, 1.6vw, 1.2rem); }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 42px;
+      padding: 0.65rem 0.95rem;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--ink);
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 150ms ease, border-color 150ms ease, background 150ms ease;
+    }
+    .button:hover { transform: translateY(-1px); border-color: var(--accent); }
+    .button.primary { border-color: var(--accent); background: var(--accent); color: light-dark(#fffaf4, #1b0c08); }
+    .button.compact { min-height: 34px; padding: 0.42rem 0.72rem; font-size: 0.88rem; }
+
+    .route-card {
+      padding: 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      box-shadow: var(--shadow);
+    }
+    .route-card ol { display: grid; gap: 0.65rem; margin: 0; padding: 0; list-style: none; counter-reset: route; }
+    .route-card li { display: grid; grid-template-columns: 1.8rem 1fr; gap: 0.55rem; align-items: baseline; color: var(--muted); }
+    .route-card li::before { counter-increment: route; content: counter(route); display: grid; place-items: center; width: 1.55rem; height: 1.55rem; border: 1px solid var(--border); border-radius: 50%; color: var(--ink); font-family: var(--mono); font-size: 0.72rem; }
+    .route-card strong { color: var(--ink); font-weight: 500; }
+
+    .status-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.2rem; }
+    .status { display: inline-flex; gap: 0.4rem; align-items: center; padding: 0.35rem 0.65rem; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); background: color-mix(in srgb, var(--surface) 75%, transparent); font-size: 0.82rem; }
+    .dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--good); }
+    .dot.pending { background: var(--gold); }
+
+    .top-nav { position: sticky; top: 0; z-index: 10; border-block: 1px solid var(--border); background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: blur(14px); }
+    .nav-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-height: 58px; }
+    .nav-inner a { padding: 0.45rem 0.68rem; border-radius: 999px; color: var(--muted); font-size: 0.88rem; text-decoration: none; }
+    .nav-inner a:hover, .nav-inner a.active { background: var(--soft); color: var(--ink); }
+    .progress-track { height: 3px; background: transparent; }
+    .progress-fill { width: 0; height: 100%; background: linear-gradient(90deg, var(--accent), var(--teal)); transition: width 180ms ease; }
+
+    main { padding-bottom: 6rem; }
+    section { padding: 5rem 0 1rem; scroll-margin-top: 72px; }
+    .section-head { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(280px, 0.3fr); gap: 2rem; align-items: end; margin-bottom: 1.7rem; }
+    .section-head p { margin-bottom: 0; color: var(--muted); }
+    .kicker { color: var(--accent); font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .panel { padding: 1.2rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+    .metric-value { margin: 0.1rem 0 0.25rem; font-family: var(--serif); font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1; letter-spacing: -0.04em; }
+    .metric-label, .small { color: var(--muted); font-size: 0.87rem; }
+    .claim-split { margin-top: 1rem; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); }
+    .claim-row { display: grid; grid-template-columns: 1fr 1fr; }
+    .claim-row > div { padding: 1.2rem; }
+    .claim-row > div + div { border-left: 1px solid var(--border); background: color-mix(in srgb, var(--soft) 55%, transparent); }
+    .claim-row ul { margin: 0; padding-left: 1.15rem; color: var(--muted); }
+    .claim-row li + li { margin-top: 0.4rem; }
+
+    .pipeline { display: grid; grid-template-columns: repeat(7, minmax(92px, 1fr)); gap: 0.55rem; align-items: center; }
+    .pipeline-node {
+      min-height: 108px;
+      padding: 0.8rem;
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      background: var(--surface);
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+    }
+    .pipeline-node:hover { transform: translateY(-2px); }
+    .pipeline-node[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+    .node-index { display: block; margin-bottom: 0.55rem; color: var(--accent); font-family: var(--mono); font-size: 0.72rem; }
+    .node-name { display: block; font-weight: 500; }
+    .node-sub { display: block; margin-top: 0.25rem; color: var(--muted); font-size: 0.77rem; }
+    .arch-detail { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(240px, 0.3fr); gap: 1rem; margin-top: 1rem; }
+    .detail-panel { min-height: 160px; padding: 1.25rem; border-radius: var(--radius); background: var(--surface-strong); color: var(--page); }
+    .detail-panel p { max-width: 760px; margin-bottom: 0; color: color-mix(in srgb, var(--page) 76%, transparent); }
+    .boundary-panel { padding: 1.25rem; border: 1px dashed var(--teal); border-radius: var(--radius); background: color-mix(in srgb, var(--teal) 7%, transparent); }
+    .boundary-panel code { font-family: var(--mono); color: var(--teal); }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1rem; }
+    .tab { padding: 0.55rem 0.85rem; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+    .tab[aria-selected="true"] { border-color: var(--accent); background: var(--accent); color: light-dark(#fffaf4, #1b0c08); }
+    .lab-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(285px, 0.65fr); gap: 1rem; }
+    .chart-panel { padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+    .chart-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.35rem; }
+    .chart-title { margin: 0; font-weight: 500; }
+    .chart-unit { color: var(--muted); font-family: var(--mono); font-size: 0.76rem; }
+    #metric-chart { display: block; width: 100%; height: auto; overflow: visible; }
+    .chart-caption { min-height: 1.5rem; margin: 0.25rem 0 0; color: var(--muted); font-size: 0.84rem; }
+    .lab-stats { display: grid; gap: 0.7rem; }
+    .stat-line { padding: 0.9rem; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+    .stat-line strong { display: block; margin-top: 0.2rem; font-family: var(--serif); font-size: 1.65rem; font-weight: 500; }
+    .stat-line span { color: var(--muted); font-size: 0.8rem; }
+    .case-insight { margin-top: 0.7rem; padding: 1rem; border-radius: 14px; background: var(--soft-2); color: var(--ink); }
+    .case-insight p { margin: 0; }
+    .evidence-timeline { display: grid; gap: 0.6rem; margin-top: 1rem; }
+    .evidence-row { display: grid; grid-template-columns: 74px 110px 1fr; gap: 0.7rem; align-items: start; padding: 0.85rem 0; border-top: 1px solid var(--border); }
+    .evidence-type { font-family: var(--mono); font-size: 0.76rem; color: var(--teal); text-transform: uppercase; }
+    .evidence-time { color: var(--muted); font-family: var(--mono); font-size: 0.78rem; }
+    .synthetic-note { display: flex; gap: 0.7rem; align-items: flex-start; margin-bottom: 1rem; padding: 0.85rem 1rem; border: 1px solid var(--gold); border-radius: 14px; background: color-mix(in srgb, var(--gold) 8%, transparent); }
+    .synthetic-note strong { color: var(--gold); }
+    .comparison { margin-top: 1rem; padding: 1.2rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+    .bar-group { display: grid; gap: 0.75rem; margin-top: 1rem; }
+    .bar-row { display: grid; grid-template-columns: 82px minmax(0, 1fr) 68px; gap: 0.65rem; align-items: center; }
+    .bar-track { height: 12px; border-radius: 999px; background: var(--soft); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--teal), var(--accent)); }
+    .bar-value { font-family: var(--mono); font-size: 0.78rem; text-align: right; }
+
+    .score-layout { display: grid; grid-template-columns: minmax(290px, 0.75fr) minmax(0, 1.25fr); gap: 1rem; }
+    .controls { display: grid; gap: 0.9rem; }
+    label { display: block; font-weight: 500; }
+    select, input[type="range"] { width: 100%; }
+    select { min-height: 42px; margin-top: 0.35rem; padding: 0.55rem 0.7rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); }
+    .range-head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+    .range-value { color: var(--accent); font-family: var(--mono); }
+    .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem; }
+    .check { display: flex; gap: 0.55rem; align-items: center; padding: 0.7rem; border: 1px solid var(--border); border-radius: 12px; font-weight: 400; cursor: pointer; }
+    .check input { width: 1rem; height: 1rem; accent-color: var(--accent); }
+    .presets { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .preset { padding: 0.45rem 0.65rem; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
+    .score-panel { display: grid; gap: 1rem; }
+    .score-top { display: grid; grid-template-columns: 150px 1fr; gap: 1rem; align-items: center; }
+    .score-disc { display: grid; place-items: center; width: 145px; aspect-ratio: 1; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--score) * 1%), var(--soft) 0); }
+    .score-disc::before { content: ""; grid-area: 1 / 1; width: 111px; aspect-ratio: 1; border-radius: 50%; background: var(--surface); }
+    .score-number { z-index: 1; grid-area: 1 / 1; text-align: center; }
+    .score-number strong { display: block; font-family: var(--serif); font-size: 2.3rem; font-weight: 500; line-height: 1; }
+    .score-number span { color: var(--muted); font-size: 0.75rem; }
+    .criterion-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+    .criterion { padding: 0.7rem; border: 1px solid var(--border); border-radius: 12px; }
+    .criterion.pass { border-color: var(--good); background: color-mix(in srgb, var(--good) 7%, transparent); }
+    .criterion.fail { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 6%, transparent); }
+    .criterion span { display: block; color: var(--muted); font-size: 0.77rem; }
+    .criterion strong { font-weight: 500; }
+    .score-flags { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .flag { padding: 0.35rem 0.6rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.8rem; }
+    .flag.pass { border-color: var(--good); color: var(--good); }
+    .flag.fail { border-color: var(--bad); color: var(--bad); }
+    pre { margin: 0; padding: 1rem; overflow: auto; border-radius: 14px; background: light-dark(#16212b, #080c10); color: light-dark(#e9f0f3, #e9f0f3); font-family: var(--mono); font-size: 0.8rem; line-height: 1.55; }
+    .score-explanation { margin: 0; color: var(--muted); }
+
+    .verification-list { display: grid; gap: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .verification-row { display: grid; grid-template-columns: 1.2fr 0.8fr auto; gap: 1rem; align-items: center; padding: 0.9rem 1rem; background: var(--surface); }
+    .verification-row + .verification-row { border-top: 1px solid var(--border); }
+    .verification-row code { font-family: var(--mono); color: var(--muted); font-size: 0.78rem; }
+    .checkmark { color: var(--good); font-weight: 500; }
+    .next-gate { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.7rem; margin-top: 1rem; }
+    .gate { padding: 1rem; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+    .gate-index { color: var(--accent); font-family: var(--mono); }
+    .gate p { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.85rem; }
+
+    .talking-points { display: grid; gap: 0.7rem; }
+    .talking-point { display: grid; grid-template-columns: 1fr auto; gap: 1rem; align-items: center; padding: 1rem; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+    .talking-point p { margin: 0; }
+    .pitch { margin-top: 1rem; padding: 1.25rem; border-radius: var(--radius); background: var(--surface-strong); color: var(--page); }
+    .pitch p { margin-bottom: 1rem; font-family: var(--serif); font-size: 1.16rem; }
+    .pitch .button { background: transparent; color: var(--page); border-color: color-mix(in srgb, var(--page) 35%, transparent); }
+    .source-links { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 1rem; }
+    .source-links a { padding: 0.42rem 0.65rem; border: 1px solid var(--border); border-radius: 999px; text-decoration: none; font-size: 0.82rem; }
+    .toast { min-height: 1.5rem; margin-top: 0.65rem; color: var(--good); font-size: 0.85rem; }
+
+    footer { padding: 2rem 0 4rem; color: var(--muted); font-size: 0.85rem; }
+
+    @media (max-width: 900px) {
+      .hero-grid, .section-head, .lab-layout, .score-layout, .arch-detail { grid-template-columns: 1fr; }
+      .pipeline { grid-template-columns: repeat(4, minmax(110px, 1fr)); }
+      .next-gate { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .shell { width: min(100% - 1.1rem, 1180px); }
+      .hero { padding-top: 2.5rem; }
+      .grid-3, .grid-2, .claim-row, .checks { grid-template-columns: 1fr; }
+      .claim-row > div + div { border-top: 1px solid var(--border); border-left: 0; }
+      .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .score-top { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+      .criterion-grid { grid-template-columns: 1fr; }
+      .evidence-row { grid-template-columns: 64px 1fr; }
+      .evidence-row > :last-child { grid-column: 1 / -1; }
+      .verification-row { grid-template-columns: 1fr auto; }
+      .verification-row code { grid-column: 1 / -1; }
+      .next-gate { grid-template-columns: 1fr; }
+      .talking-point { grid-template-columns: 1fr; }
+      .bar-row { grid-template-columns: 70px minmax(0, 1fr) 58px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+    @media print {
+      .top-nav, .hero-actions, .tabs, .controls, .copy-button, .toast { display: none !important; }
+      body { background: var(--page); }
+      section { break-inside: avoid; padding-top: 2rem; }
+      .panel, .chart-panel { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to walkthrough</a>
+  <header class="hero">
+    <div class="shell hero-grid">
+      <div>
+        <p class="eyebrow">Inspect RCA Eval / field guide</p>
+        <h1>Learn the benchmark by operating it.</h1>
+        <p class="lede">A five-minute tour of the problem, trust boundary, telemetry evidence, deterministic scoring, and the claims you can responsibly make today.</p>
+        <div class="hero-actions">
+          <a class="button primary" href="#overview">Start the walkthrough</a>
+          <a class="button" href="#share">Jump to talking points</a>
+        </div>
+        <div class="status-row" aria-label="Project status">
+          <span class="status"><span class="dot" aria-hidden="true"></span>Local MVP verified</span>
+          <span class="status"><span class="dot" aria-hidden="true"></span>23 tests passing</span>
+          <span class="status"><span class="dot pending" aria-hidden="true"></span>Real OpenRCA pilot pending</span>
+        </div>
+      </div>
+      <aside class="route-card" aria-label="Five-minute route">
+        <h3>Five-minute route</h3>
+        <ol>
+          <li><span><strong>Frame</strong> the evaluation problem</span></li>
+          <li><span><strong>Trace</strong> the trust boundary</span></li>
+          <li><span><strong>Explore</strong> three incidents</span></li>
+          <li><span><strong>Break</strong> the scorer safely</span></li>
+          <li><span><strong>Practice</strong> the interview story</span></li>
+        </ol>
+      </aside>
+    </div>
+  </header>
+
+  <nav class="top-nav" aria-label="Walkthrough sections">
+    <div class="shell nav-inner">
+      <a href="#overview" data-nav="overview">01 Overview</a>
+      <a href="#architecture" data-nav="architecture">02 Architecture</a>
+      <a href="#data-lab" data-nav="data-lab">03 Data lab</a>
+      <a href="#scorer-lab" data-nav="scorer-lab">04 Scorer lab</a>
+      <a href="#evidence" data-nav="evidence">05 Evidence</a>
+      <a href="#share" data-nav="share">06 Share</a>
+    </div>
+    <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
+  </nav>
+
+  <main id="main">
+    <section id="overview" data-section>
+      <div class="shell">
+        <div class="section-head">
+          <div>
+            <p class="kicker">01 / Overview</p>
+            <h2>What did we actually build?</h2>
+          </div>
+          <p>A packaged Inspect evaluation that asks a tool-using agent to localize software failures from telemetry—without giving it labels, a shell, or arbitrary file access.</p>
+        </div>
+
+        <div class="grid-3">
+          <article class="panel">
+            <p class="metric-value">5</p>
+            <h3>Bounded telemetry tools</h3>
+            <p class="metric-label">Inventory, metric summaries, trace queries, and log search with explicit output caps.</p>
+          </article>
+          <article class="panel">
+            <p class="metric-value">3</p>
+            <h3>Telemetry schemas</h3>
+            <p class="metric-label">Bank, Market, and Telecom normalized behind one model-facing contract.</p>
+          </article>
+          <article class="panel">
+            <p class="metric-value">7</p>
+            <h3>Score dimensions</h3>
+            <p class="metric-label">Overall, strict, format, count, time, component, and reason expose distinct failure modes.</p>
+          </article>
+        </div>
+
+        <div class="claim-split">
+          <div class="claim-row">
+            <div>
+              <h3>Proven today</h3>
+              <ul>
+                <li>The full Inspect task → tool → submit → score path works.</li>
+                <li>Private labels remain outside agent-visible metadata.</li>
+                <li>All three fixture schemas normalize and package correctly.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Not proven yet</h3>
+              <ul>
+                <li>Accuracy on the separately distributed OpenRCA corpus.</li>
+                <li>Performance against RCA-agent or another baseline.</li>
+                <li>Full-run cost, latency, and recovery behavior.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture" data-section>
+      <div class="shell">
+        <div class="section-head">
+          <div>
+            <p class="kicker">02 / Architecture</p>
+            <h2>Follow one sample through the trust boundary.</h2>
+          </div>
+          <p>Select a stage. The key design move is the split between non-label case context and the private target consumed only by the scorer.</p>
+        </div>
+
+        <div class="pipeline" aria-label="Interactive evaluation pipeline">
+          <button class="pipeline-node" data-arch="adapter" aria-pressed="true">
+            <span class="node-index">01</span><span class="node-name">Dataset adapter</span><span class="node-sub">Stable sample IDs</span>
+          </button>
+          <button class="pipeline-node" data-arch="context" aria-pressed="false">
+            <span class="node-index">02</span><span class="node-name">Case context</span><span class="node-sub">No labels</span>
+          </button>
+          <button class="pipeline-node" data-arch="tools" aria-pressed="false">
+            <span class="node-index">03</span><span class="node-name">Read-only tools</span><span class="node-sub">Bounded output</span>
+          </button>
+          <button class="pipeline-node" data-arch="agent" aria-pressed="false">
+            <span class="node-index">04</span><span class="node-name">ReAct agent</span><span class="node-sub">Evidence loop</span>
+          </button>
+          <button class="pipeline-node" data-arch="submission" aria-pressed="false">
+            <span class="node-index">05</span><span class="node-name">JSON submit</span><span class="node-sub">One attempt</span>
+          </button>
+          <button class="pipeline-node" data-arch="scorer" aria-pressed="false">
+            <span class="node-index">06</span><span class="node-name">Private scorer</span><span class="node-sub">Exact semantics</span>
+          </button>
+          <button class="pipeline-node" data-arch="logs" aria-pressed="false">
+            <span class="node-index">07</span><span class="node-name">Inspect logs</span><span class="node-sub">Report + audit</span>
+          </button>
+        </div>
+
+        <div class="arch-detail">
+          <div class="detail-panel" aria-live="polite">
+            <p class="eyebrow" id="arch-label">Dataset adapter</p>
+            <h3 id="arch-title">One contract for fixtures and OpenRCA</h3>
+            <p id="arch-copy">The adapter creates stable IDs, parses requested fields, resolves the telemetry date, and fingerprints the source. It uses record.csv only to choose that date; component and reason labels never enter agent metadata.</p>
+          </div>
+          <aside class="boundary-panel">
+            <h3>Trust boundary</h3>
+            <p class="small">Agent path: query + <code>telemetry_dir</code> + time window.</p>
+            <p class="small">Scorer path: private <code>root_causes</code> + requested fields.</p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section id="data-lab" data-section>
+      <div class="shell">
+        <div class="section-head">
+          <div>
+            <p class="kicker">03 / Data lab</p>
+            <h2>See how a root signal becomes a service failure.</h2>
+          </div>
+          <p>Switch cases to compare anomaly scale, propagation, and missing modalities. Ratios are descriptive calculations over the bundled fixture CSVs.</p>
+        </div>
+
+        <div class="synthetic-note">
+          <span aria-hidden="true">△</span>
+          <div><strong>Synthetic contract data.</strong> These plots explain and test the harness. They are not real OpenRCA results or model-performance evidence.</div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Fixture cases">
+          <button class="tab" role="tab" data-case="bank" aria-selected="true">Bank / memory</button>
+          <button class="tab" role="tab" data-case="market" aria-selected="false">Market / network</button>
+          <button class="tab" role="tab" data-case="telecom" aria-selected="false">Telecom / database</button>
+        </div>
+
+        <div class="lab-layout">
+          <div class="chart-panel">
+            <div class="chart-head">
+              <p class="chart-title" id="chart-title">Redis02 memory used</p>
+              <span class="chart-unit" id="chart-unit">percent</span>
+            </div>
+            <svg id="metric-chart" viewBox="0 0 760 320" role="img" aria-labelledby="chart-title chart-caption"></svg>
+            <p class="chart-caption" id="chart-caption" aria-live="polite"></p>
+          </div>
+          <aside class="lab-stats" aria-live="polite">
+            <div class="stat-line"><span>Primary peak / baseline</span><strong id="primary-ratio">2.16×</strong></div>
+            <div class="stat-line"><span>Downstream latency at onset</span><strong id="latency-ratio">24.74×</strong></div>
+            <div class="stat-line"><span>Trace duration at onset</span><strong id="trace-ratio">52.28×</strong></div>
+            <div class="case-insight"><h3 id="case-name">Bank: high memory usage</h3><p id="case-insight"></p></div>
+          </aside>
+        </div>
+
+        <div class="evidence-timeline" id="evidence-timeline" aria-label="Selected case evidence timeline"></div>
+
+        <div class="comparison">
+          <h3>Primary anomaly magnitude across fixtures</h3>
+          <p class="small">Peak divided by the pre-window baseline mean. Bar length uses a log scale so the 60.23× Market signal does not erase the smaller cases.</p>
+          <div class="bar-group" aria-label="Peak multipliers">
+            <div class="bar-row"><span>Bank</span><div class="bar-track"><div class="bar-fill" style="width:21.1%"></div></div><span class="bar-value">2.16×</span></div>
+            <div class="bar-row"><span>Market</span><div class="bar-track"><div class="bar-fill" style="width:100%"></div></div><span class="bar-value">60.23×</span></div>
+            <div class="bar-row"><span>Telecom</span><div class="bar-track"><div class="bar-fill" style="width:29.8%"></div></div><span class="bar-value">3.39×</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="scorer-lab" data-section>
+      <div class="shell">
+        <div class="section-head">
+          <div>
+            <p class="kicker">04 / Scorer lab</p>
+            <h2>Change the answer. Watch the score fail.</h2>
+          </div>
+          <p>The scorer separates protocol failures from semantic failures. Time passes inside ±60 seconds; component and reason require exact strings.</p>
+        </div>
+
+        <div class="score-layout">
+          <div class="panel controls">
+            <label for="score-case">Fixture
+              <select id="score-case">
+                <option value="bank">Bank / memory</option>
+                <option value="market">Market / network</option>
+                <option value="telecom">Telecom / database</option>
+              </select>
+            </label>
+            <label for="time-offset">
+              <span class="range-head"><span>Time offset</span><span class="range-value" id="offset-value">0 seconds</span></span>
+              <input id="time-offset" type="range" min="-120" max="120" step="1" value="0">
+            </label>
+            <div class="checks">
+              <label class="check"><input id="component-exact" type="checkbox" checked>Exact component</label>
+              <label class="check"><input id="reason-exact" type="checkbox" checked>Exact reason</label>
+              <label class="check"><input id="format-valid" type="checkbox" checked>Valid JSON</label>
+              <label class="check"><input id="count-match" type="checkbox" checked>One cause</label>
+            </div>
+            <div>
+              <p class="small">Try a known edge case</p>
+              <div class="presets">
+                <button class="preset" data-preset="perfect">Perfect</button>
+                <button class="preset" data-preset="boundary">+60 sec</button>
+                <button class="preset" data-preset="outside">+61 sec</button>
+                <button class="preset" data-preset="reason">Wrong reason</button>
+                <button class="preset" data-preset="count">Wrong count</button>
+                <button class="preset" data-preset="format">Bad JSON</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel score-panel">
+            <div class="score-top">
+              <div class="score-disc" id="score-disc" style="--score:100">
+                <div class="score-number"><strong id="overall-score">1.00</strong><span>overall</span></div>
+              </div>
+              <div>
+                <div class="score-flags">
+                  <span class="flag pass" id="strict-flag">Strict 1</span>
+                  <span class="flag pass" id="format-flag">Format 1</span>
+                  <span class="flag pass" id="count-flag">Count 1</span>
+                </div>
+                <p class="score-explanation" id="score-explanation">Matched 3/3 criteria; strict answer.</p>
+              </div>
+            </div>
+            <div class="criterion-grid">
+              <div class="criterion pass" id="criterion-time"><span>Time</span><strong>pass</strong></div>
+              <div class="criterion pass" id="criterion-component"><span>Component</span><strong>pass</strong></div>
+              <div class="criterion pass" id="criterion-reason"><span>Reason</span><strong>pass</strong></div>
+            </div>
+            <pre id="answer-preview" aria-label="Generated answer preview"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="evidence" data-section>
+      <div class="shell">
+        <div class="section-head">
+          <div>
+            <p class="kicker">05 / Evidence</p>
+            <h2>What makes the artifact defensible?</h2>
+          </div>
+          <p>The evidence ladder tests increasingly integrated behavior: pure transforms, upstream scoring semantics, the Inspect loop, packaging, and reproducibility metadata.</p>
+        </div>
+
+        <div class="verification-list">
+          <div class="verification-row"><span>Unit + integration suite</span><code>uv run pytest</code><span class="checkmark">23 passed</span></div>
+          <div class="verification-row"><span>Static correctness</span><code>ruff + mypy --strict</code><span class="checkmark">clean</span></div>
+          <div class="verification-row"><span>Deterministic Inspect smoke</span><code>3 schemas × all tools</code><span class="checkmark">3/3 strict</span></div>
+          <div class="verification-row"><span>Package boundary</span><code>isolated wheel install</code><span class="checkmark">resolved</span></div>
+          <div class="verification-row"><span>Fixture provenance</span><code>SHA-256</code><span class="checkmark">recorded</span></div>
+          <div class="verification-row"><span>Real corpus performance</span><code>10-case Bank pilot</code><span class="small">pending</span></div>
+        </div>
+
+        <div class="next-gate" aria-label="Next pilot sequence">
+          <div class="gate"><span class="gate-index">01</span><h3>Validate</h3><p>Check source layout and freeze the corpus fingerprint.</p></div>
+          <div class="gate"><span class="gate-index">02</span><h3>Pilot</h3><p>Run ten fixed Bank cases with at most two concurrent samples.</p></div>
+          <div class="gate"><span class="gate-index">03</span><h3>Audit</h3><p>Read every tool trace, parser failure, error, cost, and latency.</p></div>
+          <div class="gate"><span class="gate-index">04</span><h3>Expand</h3><p>Only then run ablations and additional systems or models.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="share" data-section>
+      <div class="shell">
+        <div class="section-head">
+          <div>
+            <p class="kicker">06 / Share</p>
+            <h2>Use precise claims that invite technical follow-up.</h2>
+          </div>
+          <p>Each statement is supported by the repository today. Copy one, then be ready to show the linked code path or test.</p>
+        </div>
+
+        <div class="talking-points" id="talking-points"></div>
+
+        <div class="pitch">
+          <h3>Thirty-second version</h3>
+          <p id="pitch-copy">I built a packaged Inspect evaluation for telemetry-grounded root-cause analysis, adapting OpenRCA behind five bounded read-only tools. The design keeps targets private, normalizes three telemetry schemas, and decomposes scoring so protocol failures are distinguishable from RCA failures. The local contract is verified end to end; my next milestone is a predeclared ten-case real-data pilot, which I have deliberately not replaced with synthetic performance claims.</p>
+          <button class="button compact copy-button" id="copy-pitch">Copy pitch</button>
+        </div>
+
+        <div class="source-links" aria-label="Source files">
+          <a href="../src/inspect_rca_eval/task.py">Task</a>
+          <a href="../src/inspect_rca_eval/tools.py">Tools</a>
+          <a href="../src/inspect_rca_eval/scorer.py">Scorer</a>
+          <a href="../tests/test_inspect_smoke.py">E2E test</a>
+          <a href="benchmark-card.md">Benchmark card</a>
+          <a href="../reports/fixture-analysis.md">Analysis notes</a>
+        </div>
+        <p class="toast" id="copy-status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="shell">inspect-rca-eval v0.1.0 · Synthetic fixture analysis clearly separated from real-corpus claims · Baseline implementation <code>f8dd223</code></div>
+  </footer>
+
+  <script>
+    (() => {
+      const cases = {
+        bank: {
+          label: "Bank: high memory usage",
+          title: "Redis02 memory used",
+          unit: "percent",
+          baseline: 45.333,
+          ratio: 2.16,
+          latencyRatio: 24.74,
+          traceRatio: 52.28,
+          startIndex: 6,
+          onsetIndex: 8,
+          onset: "2021-03-04 18:09:00",
+          component: "Redis02",
+          reason: "high memory usage",
+          insight: "A moderate 2.16× memory peak is amplified into a 52.28× Redis span. This is the clearest example of why downstream symptoms can be much larger than the root metric.",
+          points: [
+            ["17:00",44],["17:10",46],["17:20",45],["17:30",44],["17:40",47],["17:50",46],
+            ["18:00",48],["18:05",52],["18:09",97],["18:10",98],["18:15",94],["18:20",81],["18:30",58]
+          ],
+          evidence: [
+            ["Metric","18:09","Redis02 memory jumps from 52% to 97%; the case peak reaches 98%."],
+            ["Trace","18:09","Redis span grows from 18 ms to 941 ms; bank-api reaches 986 ms."],
+            ["Log","18:09","Redis reports memory pressure, high memory usage, and eviction."],
+            ["Impact","18:09","Application MRT grows from 38 ms to 940 ms and error rate from 0.01 to 0.29."]
+          ]
+        },
+        market: {
+          label: "Market: container network latency",
+          title: "adservice-1 receive latency",
+          unit: "milliseconds",
+          baseline: 8.667,
+          ratio: 60.23,
+          latencyRatio: 18.52,
+          traceRatio: 31.62,
+          startIndex: 6,
+          onsetIndex: 7,
+          onset: "2022-03-20 17:05:00",
+          component: "adservice-1",
+          reason: "container network latency",
+          insight: "The largest primary anomaly—60.23× baseline—begins on adservice-1 before latency propagates to frontend. Localization must follow the dependency backward, not stop at the user-facing symptom.",
+          points: [
+            ["15:00",8],["15:20",9],["15:40",8],["16:00",10],["16:20",9],["16:40",8],
+            ["17:00",11],["17:05",487],["17:10",522],["17:15",455],["17:20",62],["17:30",13]
+          ],
+          evidence: [
+            ["Metric","17:05","adservice-1 receive latency jumps from 11 ms to 487 ms, then peaks at 522 ms."],
+            ["Trace","17:05","adservice span reaches 664 ms and the downstream frontend span reaches 713 ms."],
+            ["Log","17:05","Service log names container network latency as the cause of an upstream deadline."],
+            ["Impact","17:05","Service MRT grows from 31 ms to 574 ms and error rate from 0.01 to 0.24."]
+          ]
+        },
+        telecom: {
+          label: "Telecom: database connection limit",
+          title: "db_003 active connections",
+          unit: "connections",
+          baseline: 29.5,
+          ratio: 3.39,
+          latencyRatio: 28.76,
+          traceRatio: 52.17,
+          startIndex: 4,
+          onsetIndex: 5,
+          onset: "2020-04-11 10:12:00",
+          component: "db_003",
+          reason: "db connection limit",
+          insight: "The case remains diagnosable without logs: connection saturation and failed DB traces agree, while service success falls 45.5 percentage points. Missing a modality should reduce evidence, not break the run.",
+          points: [
+            ["08:00",28],["08:30",31],["09:00",29],["09:30",30],["10:00",34],
+            ["10:12",100],["10:15",100],["10:20",96],["10:30",55]
+          ],
+          evidence: [
+            ["Metric","10:12","db_003 active connections jump from 34 to the limit of 100."],
+            ["Trace","10:12","The DB trace changes from a 23 ms success to a 1,200 ms failure."],
+            ["Log","—","No log directory exists; the bounded log tool returns an empty result safely."],
+            ["Impact","10:12","Service latency grows from 42 ms to 1,208 ms; success falls from 0.994 to 0.539."]
+          ]
+        }
+      };
+
+      const architecture = {
+        adapter: ["Dataset adapter", "One contract for fixtures and OpenRCA", "The adapter creates stable IDs, parses requested fields, resolves the telemetry date, and fingerprints the source. It uses record.csv only to choose that date; component and reason labels never enter agent metadata."],
+        context: ["Case context", "Sample-local state without labels", "Inspect's StoreModel carries only the benchmark-selected telemetry directory, incident window, timezone, and case ID. Tools read this state; the model never chooses a path."],
+        tools: ["Read-only tools", "Freedom to investigate, bounded by design", "The agent can inventory metric components and series, summarize one KPI against a full-case baseline, and query capped trace or log rows. There is no shell, Python execution, network access, or arbitrary file reader."],
+        agent: ["ReAct agent", "Use Inspect's native control loop", "The built-in ReAct agent inventories evidence, compares baselines, checks traces and logs when available, then calls submit. Inspect supplies message, token, time, cost, concurrency, logging, and retry infrastructure."],
+        submission: ["JSON submission", "A strict, inspectable answer contract", "The model submits one numbered JSON object with contiguous cause keys and exactly the fields requested. One attempt avoids turning scorer feedback into another label channel."],
+        scorer: ["Private scorer", "Match semantics, not vibes", "Targets are decoded only here. Component and reason use exact equality, time allows ±60 seconds, predicted cause count must match, and multiple causes use the best permutation. Format, count, fields, partial overall, and strict correctness are all visible."],
+        logs: ["Inspect logs", "Reproduce, slice, and audit", "Inspect records model identity, messages, tool calls, outputs, usage, scores, and run configuration. The project adds source fingerprints, prompt/scorer versions, a label-free report command, and an interruption recovery drill."]
+      };
+
+      const talkingPoints = [
+        "I built a packaged Inspect evaluation that adapts OpenRCA into a bounded, auditable ReAct workflow across three telemetry schemas.",
+        "I treated data access as part of evaluation validity: targets stay on the scorer path, while the agent gets five typed read-only tools and never a filesystem path.",
+        "The scorer separates format, cause count, time, component, reason, partial credit, and strict correctness, so provider failures are distinguishable from RCA failures.",
+        "The deterministic smoke test exercises every tool and the scorer across Bank, Market, and Telecom; 23 tests, strict typing, lint, packaging, and isolated installation pass.",
+        "I explicitly label the bundled incidents as synthetic contract fixtures. The next credible claim requires a predeclared real OpenRCA pilot, not a polished synthetic accuracy number."
+      ];
+
+      const svg = document.getElementById("metric-chart");
+      const selected = { caseKey: "bank" };
+
+      function line(tag, attributes, text) {
+        const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
+        if (text !== undefined) element.textContent = text;
+        return element;
+      }
+
+      function renderChart(caseKey) {
+        const item = cases[caseKey];
+        const width = 760;
+        const height = 320;
+        const margin = { top: 24, right: 22, bottom: 48, left: 56 };
+        const innerW = width - margin.left - margin.right;
+        const innerH = height - margin.top - margin.bottom;
+        const values = item.points.map(point => point[1]);
+        const max = Math.max(...values) * 1.12;
+        const x = index => margin.left + (index / (item.points.length - 1)) * innerW;
+        const y = value => margin.top + innerH - (value / max) * innerH;
+        svg.replaceChildren();
+
+        const incidentX = x(item.startIndex);
+        svg.appendChild(line("rect", {
+          x: incidentX,
+          y: margin.top,
+          width: width - margin.right - incidentX,
+          height: innerH,
+          rx: 8,
+          fill: "var(--soft-2)",
+          opacity: 0.72
+        }));
+
+        for (let tick = 0; tick <= 4; tick += 1) {
+          const value = (max / 4) * tick;
+          const tickY = y(value);
+          svg.appendChild(line("line", { x1: margin.left, y1: tickY, x2: width - margin.right, y2: tickY, stroke: "var(--border)", "stroke-width": 1 }));
+          svg.appendChild(line("text", { x: margin.left - 9, y: tickY + 4, fill: "var(--muted)", "font-size": 11, "text-anchor": "end" }, value < 10 ? value.toFixed(1) : Math.round(value)));
+        }
+
+        const baselineY = y(item.baseline);
+        svg.appendChild(line("line", { x1: margin.left, y1: baselineY, x2: width - margin.right, y2: baselineY, stroke: "var(--teal)", "stroke-width": 1.5, "stroke-dasharray": "5 5" }));
+        svg.appendChild(line("text", { x: margin.left + 7, y: baselineY - 7, fill: "var(--teal)", "font-size": 11 }, `pre-window mean ${item.baseline.toFixed(item.baseline < 10 ? 2 : 1)}`));
+
+        const onsetX = x(item.onsetIndex);
+        svg.appendChild(line("line", { x1: onsetX, y1: margin.top, x2: onsetX, y2: margin.top + innerH, stroke: "var(--accent)", "stroke-width": 1.5 }));
+        svg.appendChild(line("text", { x: onsetX + 6, y: margin.top + 13, fill: "var(--accent)", "font-size": 11 }, "labeled onset"));
+
+        const points = item.points.map((point, index) => `${x(index)},${y(point[1])}`).join(" ");
+        svg.appendChild(line("polyline", { points, fill: "none", stroke: "var(--accent)", "stroke-width": 3, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+
+        item.points.forEach((point, index) => {
+          const circle = line("circle", {
+            cx: x(index), cy: y(point[1]), r: index === item.onsetIndex ? 5.5 : 4,
+            fill: index >= item.startIndex ? "var(--accent)" : "var(--surface)",
+            stroke: index >= item.startIndex ? "var(--accent)" : "var(--teal)",
+            "stroke-width": 2
+          });
+          circle.appendChild(line("title", {}, `${point[0]}: ${point[1]} ${item.unit}`));
+          circle.addEventListener("mouseenter", () => {
+            document.getElementById("chart-caption").textContent = `${point[0]} · ${point[1]} ${item.unit}${index === item.onsetIndex ? " · labeled onset" : ""}`;
+          });
+          svg.appendChild(circle);
+        });
+
+        const labelIndexes = [...new Set([0, item.startIndex, item.onsetIndex, item.points.length - 1])];
+        labelIndexes.forEach(index => {
+          svg.appendChild(line("text", { x: x(index), y: height - 17, fill: "var(--muted)", "font-size": 11, "text-anchor": "middle" }, item.points[index][0]));
+        });
+
+        document.getElementById("chart-caption").textContent = `Incident window begins ${item.points[item.startIndex][0]}; root-cause label is ${item.points[item.onsetIndex][0]}.`;
+      }
+
+      function renderEvidence(item) {
+        const container = document.getElementById("evidence-timeline");
+        container.replaceChildren();
+        item.evidence.forEach(entry => {
+          const row = document.createElement("div");
+          row.className = "evidence-row";
+          const type = document.createElement("span");
+          type.className = "evidence-type";
+          type.textContent = entry[0];
+          const time = document.createElement("span");
+          time.className = "evidence-time";
+          time.textContent = entry[1];
+          const copy = document.createElement("span");
+          copy.textContent = entry[2];
+          row.append(type, time, copy);
+          container.appendChild(row);
+        });
+      }
+
+      function selectCase(caseKey) {
+        selected.caseKey = caseKey;
+        const item = cases[caseKey];
+        document.querySelectorAll("[data-case]").forEach(tab => tab.setAttribute("aria-selected", String(tab.dataset.case === caseKey)));
+        document.getElementById("chart-title").textContent = item.title;
+        document.getElementById("chart-unit").textContent = item.unit;
+        document.getElementById("primary-ratio").textContent = `${item.ratio.toFixed(2)}×`;
+        document.getElementById("latency-ratio").textContent = `${item.latencyRatio.toFixed(2)}×`;
+        document.getElementById("trace-ratio").textContent = `${item.traceRatio.toFixed(2)}×`;
+        document.getElementById("case-name").textContent = item.label;
+        document.getElementById("case-insight").textContent = item.insight;
+        renderChart(caseKey);
+        renderEvidence(item);
+      }
+
+      document.querySelectorAll("[data-case]").forEach(tab => tab.addEventListener("click", () => selectCase(tab.dataset.case)));
+
+      document.querySelectorAll("[data-arch]").forEach(node => {
+        node.addEventListener("click", () => {
+          document.querySelectorAll("[data-arch]").forEach(other => other.setAttribute("aria-pressed", "false"));
+          node.setAttribute("aria-pressed", "true");
+          const detail = architecture[node.dataset.arch];
+          document.getElementById("arch-label").textContent = detail[0];
+          document.getElementById("arch-title").textContent = detail[1];
+          document.getElementById("arch-copy").textContent = detail[2];
+        });
+      });
+
+      function shiftedTime(value, offsetSeconds) {
+        const [date, time] = value.split(" ");
+        const [year, month, day] = date.split("-").map(Number);
+        const [hour, minute, second] = time.split(":").map(Number);
+        const shifted = new Date(Date.UTC(year, month - 1, day, hour, minute, second + offsetSeconds));
+        const pad = number => String(number).padStart(2, "0");
+        return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())} ${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())}`;
+      }
+
+      function setFlag(element, label, passing) {
+        element.textContent = `${label} ${passing ? 1 : 0}`;
+        element.className = `flag ${passing ? "pass" : "fail"}`;
+      }
+
+      function setCriterion(id, passing, disabled) {
+        const element = document.getElementById(id);
+        element.className = `criterion ${passing && !disabled ? "pass" : "fail"}`;
+        element.querySelector("strong").textContent = disabled ? "not scored" : passing ? "pass" : "fail";
+      }
+
+      function updateScore() {
+        const item = cases[document.getElementById("score-case").value];
+        const offset = Number(document.getElementById("time-offset").value);
+        const componentExact = document.getElementById("component-exact").checked;
+        const reasonExact = document.getElementById("reason-exact").checked;
+        const formatValid = document.getElementById("format-valid").checked;
+        const countMatch = document.getElementById("count-match").checked;
+        const effectiveCountMatch = formatValid && countMatch;
+        const eligible = effectiveCountMatch;
+        const timePass = Math.abs(offset) <= 60;
+        const matched = eligible ? Number(timePass) + Number(componentExact) + Number(reasonExact) : 0;
+        const overall = matched / 3;
+        const strict = overall === 1;
+        const answerTime = shiftedTime(item.onset, offset);
+        const component = componentExact ? item.component : `${item.component}-wrong`;
+        const reason = reasonExact ? item.reason : "unverified cause";
+
+        document.getElementById("offset-value").textContent = `${offset > 0 ? "+" : ""}${offset} seconds`;
+        document.getElementById("overall-score").textContent = overall.toFixed(2);
+        document.getElementById("score-disc").style.setProperty("--score", String(overall * 100));
+        setFlag(document.getElementById("strict-flag"), "Strict", strict);
+        setFlag(document.getElementById("format-flag"), "Format", formatValid);
+        setFlag(document.getElementById("count-flag"), "Count", effectiveCountMatch);
+        setCriterion("criterion-time", timePass, !eligible);
+        setCriterion("criterion-component", componentExact, !eligible);
+        setCriterion("criterion-reason", reasonExact, !eligible);
+
+        if (!formatValid) {
+          document.getElementById("answer-preview").textContent = `Root cause: ${component} because of ${reason} at ${answerTime}`;
+          document.getElementById("score-explanation").textContent = "Format failure: semantic fields are not scored, so overall and strict are zero.";
+        } else {
+          const root = {
+            "root cause occurrence datetime": answerTime,
+            "root cause component": component,
+            "root cause reason": reason
+          };
+          const answer = { "1": root };
+          if (!countMatch) answer["2"] = root;
+          document.getElementById("answer-preview").textContent = JSON.stringify(answer, null, 2);
+          document.getElementById("score-explanation").textContent = countMatch
+            ? `Matched ${matched}/3 criteria; ${strict ? "strict answer." : `${3 - matched} failed.`}`
+            : "Expected one root cause, got two. Valid JSON, but count mismatch forces overall and strict to zero.";
+        }
+      }
+
+      ["score-case", "time-offset", "component-exact", "reason-exact", "format-valid", "count-match"].forEach(id => {
+        document.getElementById(id).addEventListener("input", updateScore);
+      });
+
+      const presets = {
+        perfect: { offset: 0, component: true, reason: true, format: true, count: true },
+        boundary: { offset: 60, component: true, reason: true, format: true, count: true },
+        outside: { offset: 61, component: true, reason: true, format: true, count: true },
+        reason: { offset: 0, component: true, reason: false, format: true, count: true },
+        count: { offset: 0, component: true, reason: true, format: true, count: false },
+        format: { offset: 0, component: true, reason: true, format: false, count: true }
+      };
+
+      document.querySelectorAll("[data-preset]").forEach(button => {
+        button.addEventListener("click", () => {
+          const preset = presets[button.dataset.preset];
+          document.getElementById("time-offset").value = preset.offset;
+          document.getElementById("component-exact").checked = preset.component;
+          document.getElementById("reason-exact").checked = preset.reason;
+          document.getElementById("format-valid").checked = preset.format;
+          document.getElementById("count-match").checked = preset.count;
+          updateScore();
+        });
+      });
+
+      const talkingContainer = document.getElementById("talking-points");
+      talkingPoints.forEach((text, index) => {
+        const card = document.createElement("article");
+        card.className = "talking-point";
+        const paragraph = document.createElement("p");
+        paragraph.textContent = text;
+        const button = document.createElement("button");
+        button.className = "button compact copy-button";
+        button.textContent = "Copy";
+        button.addEventListener("click", () => copyText(text, `Talking point ${index + 1} copied.`));
+        card.append(paragraph, button);
+        talkingContainer.appendChild(card);
+      });
+
+      async function copyText(text, message) {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const area = document.createElement("textarea");
+            area.value = text;
+            area.setAttribute("readonly", "");
+            area.style.position = "absolute";
+            area.style.left = "-9999px";
+            document.body.appendChild(area);
+            area.select();
+            document.execCommand("copy");
+            area.remove();
+          }
+          document.getElementById("copy-status").textContent = message;
+        } catch (error) {
+          document.getElementById("copy-status").textContent = "Copy failed; select the text manually.";
+        }
+      }
+
+      document.getElementById("copy-pitch").addEventListener("click", () => {
+        copyText(document.getElementById("pitch-copy").textContent, "Thirty-second pitch copied.");
+      });
+
+      const sections = [...document.querySelectorAll("[data-section]")];
+      const navLinks = [...document.querySelectorAll("[data-nav]")];
+      const progress = document.getElementById("progress-fill");
+      function updateProgress() {
+        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+        progress.style.width = `${maxScroll > 0 ? Math.min(100, (window.scrollY / maxScroll) * 100) : 100}%`;
+      }
+      window.addEventListener("scroll", updateProgress, { passive: true });
+      updateProgress();
+
+      if ("IntersectionObserver" in window) {
+        const observer = new IntersectionObserver(entries => {
+          const visible = entries.filter(entry => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+          if (!visible) return;
+          navLinks.forEach(link => link.classList.toggle("active", link.dataset.nav === visible.target.id));
+        }, { rootMargin: "-18% 0px -62% 0px", threshold: [0.05, 0.25, 0.5] });
+        sections.forEach(section => observer.observe(section));
+      }
+
+      selectCase("bank");
+      updateScore();
+    })();
+  </script>
+</body>
+</html>

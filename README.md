@@ -9,6 +9,11 @@ locate a software failure from metrics, traces, and logs while the harness keeps
 labels private, constrains data access, scores deterministically, and records
 enough provenance to reproduce the run?
 
+**New here?** Open the [interactive walkthrough](docs/walkthrough.html) for a
+guided architecture tour, fixture data lab, scorer simulator, and interview-ready
+talking points. The underlying calculations are documented in the
+[fixture analysis](reports/fixture-analysis.md).
+
 ## What is implemented
 
 - A registered Inspect task using the built-in ReAct agent, native run limits,
