@@ -1,0 +1,4 @@
+log_id,timestamp,cmdb_id,log_name,value
+m1,1647767040000,adservice-1,proxy,network receive latency crossed 400ms
+m2,1647767100000,adservice-1,service,container network latency caused upstream deadline
+m3,1647767160000,frontend-1,service,adservice request deadline exceeded

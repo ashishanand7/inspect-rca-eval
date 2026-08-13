@@ -1,0 +1,7 @@
+timestamp,cmdb_id,span_id,trace_id,duration,type,status_code,operation_name,parent_span
+1647767040000,frontend-1,mspan1,mtrace1,44,SERVER,200,GET /,
+1647767040000,adservice-1,mspan2,mtrace1,21,CLIENT,200,GetAds,mspan1
+1647767100000,frontend-1,mspan3,mtrace2,713,SERVER,500,GET /,
+1647767100000,adservice-1,mspan4,mtrace2,664,CLIENT,504,GetAds,mspan3
+1647767400000,frontend-1,mspan5,mtrace3,748,SERVER,500,GET /,
+1647767400000,adservice-1,mspan6,mtrace3,701,CLIENT,504,GetAds,mspan5

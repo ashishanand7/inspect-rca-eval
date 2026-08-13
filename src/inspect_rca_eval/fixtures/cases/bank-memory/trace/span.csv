@@ -1,0 +1,7 @@
+timestamp,cmdb_id,parent_id,span_id,trace_id,duration
+1614852480,bank-api,,bspan1,btrace1,42
+1614852480,Redis02,bspan1,bspan2,btrace1,18
+1614852540,bank-api,,bspan3,btrace2,986
+1614852540,Redis02,bspan3,bspan4,btrace2,941
+1614852600,bank-api,,bspan5,btrace3,1053
+1614852600,Redis02,bspan5,bspan6,btrace3,1007

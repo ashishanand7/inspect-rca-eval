@@ -1,0 +1,14 @@
+itemid,name,bomc_id,timestamp,value,cmdb_id
+1001,active_db_connections,bomc-db,1586563200000,28,db_003
+1001,active_db_connections,bomc-db,1586565000000,31,db_003
+1001,active_db_connections,bomc-db,1586566800000,29,db_003
+1001,active_db_connections,bomc-db,1586568600000,30,db_003
+1001,active_db_connections,bomc-db,1586570400000,34,db_003
+1001,active_db_connections,bomc-db,1586571120000,100,db_003
+1001,active_db_connections,bomc-db,1586571300000,100,db_003
+1001,active_db_connections,bomc-db,1586571600000,96,db_003
+1001,active_db_connections,bomc-db,1586572200000,55,db_003
+1001,active_db_connections,bomc-db,1586571120000,27,db_002
+1002,request_latency_ms,bomc-api,1586570400000,42,service_007
+1002,request_latency_ms,bomc-api,1586571120000,1208,service_007
+1002,request_latency_ms,bomc-api,1586571300000,1311,service_007

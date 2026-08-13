@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.5.21"
+          enable-cache: true
+      - name: Install Python
+        run: uv python install 3.13
+      - name: Install locked environment
+        run: uv sync --extra dev --locked
+      - name: Validate bundled data contract
+        run: uv run openrca-validate --fixtures
+      - name: Lint
+        run: uv run ruff check .
+      - name: Type check
+        run: uv run mypy src tests
+      - name: Unit and Inspect integration tests
+        run: uv run pytest
+      - name: Build distributions
+        run: uv build

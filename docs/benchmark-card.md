@@ -1,0 +1,168 @@
+# Benchmark card
+
+## Summary
+
+`openrca_rca` evaluates whether a tool-using language-model agent can identify
+one or more software root causes from incident telemetry. It adapts the public
+OpenRCA task to Inspect AI while narrowing the model's access to auditable,
+read-only queries.
+
+- Version: `0.1.0`
+- Prompt: `rca-agent-v1`
+- Scorer: `openrca-compatible-v1`
+Upstream source: `microsoft/OpenRCA@c1bd4af7f635171a1c31cdd567c07d698dff6abc`
+
+## Intended use
+
+Use this evaluation to compare tool-capable models or agent configurations on
+the same OpenRCA cases, inspect how evidence sources affect results, and test
+evaluation-infrastructure behavior under realistic multi-step workloads.
+
+Do not use it as a measure of general software-engineering ability, production
+on-call readiness, causal understanding outside the supplied telemetry, or
+performance on organizations whose systems differ materially from OpenRCA.
+
+## Unit of evaluation
+
+One sample is one natural-language incident query, an incident window, a known
+failure count, a telemetry directory for one system/day, and private requested
+root-cause fields. Stable sample IDs are `{system}:{zero-padded-row}` for the real
+corpus and `fixture:{case}` for contract fixtures.
+
+The agent receives the query and tool descriptions. It does not receive the
+target, scoring points, `query.csv`, `record.csv`, or a caller-selected path.
+
+## Data modes
+
+### `openrca`
+
+The scientific target. The adapter aligns `query.csv` and `record.csv`; only the
+record timestamp is used to select `telemetry/YYYY_MM_DD`. Targets are parsed
+from official scoring points and remain in Inspect's scorer boundary.
+
+The project does not redistribute OpenRCA telemetry. Users must obtain it from
+the upstream project, preserve its directory structure, and confirm applicable
+data terms before redistribution.
+
+### `fixture`
+
+Three synthetic cases exercise Bank-, Market-, and Telecom-shaped schemas.
+Their labels and telemetry are visible in this repository. They exist for
+contract, regression, and CI testing only. A fixture score is not a scientific
+result and must never be compared with an OpenRCA paper result.
+
+## Agent and tools
+
+The task uses Inspect's built-in ReAct agent with one submission attempt. Five
+tools are available in the full condition:
+
+| Tool | Purpose | Bound |
+|---|---|---|
+| `list_components` | Inventory identifiers and source files | 500 metric components |
+| `list_metric_series` | Inventory component/KPI pairs | First 200 series |
+| `summarize_metric` | Full-case baseline plus incident-window statistics | Aggregate only |
+| `query_traces` | Normalize and filter trace spans | 50 rows per call |
+| `search_logs` | Filter log text | 50 rows per call |
+
+`evidence=metrics`, `metrics-traces`, and `all` enable controlled source
+ablations. No condition provides shell, Python, network, or arbitrary path
+access.
+
+Default per-sample limits are 24 messages, 20,000 tokens, 300 seconds, and USD
+1.00. Runs using models without registered price data must provide cost data or
+explicitly disable the cost limit; do not silently remove it from paid runs.
+
+## Scoring
+
+The parser requires a non-empty numbered JSON object with contiguous keys
+starting at `"1"`. Every root-cause object must contain exactly the fields asked
+for in that query.
+
+The scorer mirrors upstream matching:
+
+- component and reason: exact string equality;
+- occurrence time: absolute difference no greater than 60 seconds;
+- number of predicted causes: must equal the expected number;
+- multiple causes: select the prediction permutation with the most matched
+  criteria.
+
+Reported values are `overall` partial credit, `strict`, `format_valid`,
+`count_match`, and the requested per-field values. Mean and standard error are
+computed by Inspect for every value.
+
+The implementation intentionally makes JSON validity stricter than upstream's
+regular-expression extraction. Consequently, malformed JSON that upstream
+might partially extract receives zero here. Valid OpenRCA-format answers have
+parity tests against an independent transcription of the upstream scorer.
+
+## Validity risks
+
+- The benchmark localizes injected failures in four fixed software systems; it
+  may reward familiarity with their names and telemetry patterns.
+- Exact reason strings can under-credit semantically equivalent diagnoses.
+- A ±60-second label is a practical tolerance, not proof that the model inferred
+  causal onset.
+- Full-case percentile baselines include the incident. This preserves a general
+  day-level comparison but can be distorted by long incidents.
+- Tool normalization necessarily drops source-specific columns. Raw-source
+  parity should be spot-checked during pilots.
+- CSV files are streamed but rescanned across calls; full-corpus latency and the
+  need for a content-addressed index remain to be measured in the pilot.
+- Public labels and telemetry create contamination risk for pretrained models.
+  Report model version/date and treat unusually strong results cautiously.
+- A tool call trace shows what the model accessed, not that its stated reasoning
+  faithfully caused its answer.
+
+## Leakage and security checks
+
+Before every release:
+
+1. Assert targets and scoring points are absent from sample metadata and tool
+   outputs.
+2. Confirm every tool constructs paths from sample-local context, never model
+   arguments.
+3. Review a random sample of logs for filenames, unexpected fields, and hidden
+   label text.
+4. Keep fixture and real-corpus summaries separate by `source_kind`.
+5. Publish tool descriptions if submitting to OpenRCA, consistent with its
+   evaluation guidance.
+
+## Run protocol
+
+For each reported configuration:
+
+1. Validate the corpus and record its fingerprint.
+2. Freeze package lock, git revision, task/prompt/scorer versions, model ID, all
+   task arguments, and generation configuration.
+3. Predeclare sample IDs, evidence condition, retry policy, and number of epochs.
+4. Run a 10-case pilot with at most two concurrent samples.
+5. Manually audit every pilot trace, parsing failure, and zero score.
+6. If the pilot passes, run the frozen configuration over the declared corpus.
+7. Report overall and strict scores with standard errors, plus system/task
+   slices, format/count failure rates, sample errors, cost, and latency.
+8. Preserve Inspect logs and generate a label-free report with
+   `openrca-report`.
+
+For stochastic configurations, use at least three declared epochs and an
+explicit reducer. Never rerun only low-scoring samples without reporting the
+selection rule.
+
+## Pilot gates and stopping rules
+
+Do not expand beyond ten samples if any of these occurs:
+
+- label or scoring-point leakage;
+- a scorer disagreement on a valid answer;
+- silent schema drops for a source used by the agent;
+- an unbounded tool response;
+- more than 10% sample errors after the declared retry policy;
+- estimated full-run cost exceeds the predeclared budget.
+
+Do not publish comparative results until all configurations use identical
+sample IDs, data fingerprint, evidence access, limits, and retry policy.
+
+## Current status
+
+The fixture validator, unit suite, strict typing/lint, task discovery, and a
+three-sample deterministic Inspect run pass. Real-corpus model performance,
+human baselines, inter-rater checks, and cross-model comparisons remain pending.

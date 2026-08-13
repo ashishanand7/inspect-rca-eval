@@ -1,0 +1,6 @@
+dataset: fixture
+evidence: all
+message_limit: 24
+token_limit: 20000
+time_limit: 300
+cost_limit: 1.0

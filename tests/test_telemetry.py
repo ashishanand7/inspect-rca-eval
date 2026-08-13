@@ -1,0 +1,63 @@
+from __future__ import annotations
+
+import pytest
+
+from inspect_rca_eval.dataset import FIXTURE_ROOT
+from inspect_rca_eval.telemetry import TelemetryError, TelemetryStore, parse_timestamp
+
+
+def _case(name: str) -> TelemetryStore:
+    return TelemetryStore(FIXTURE_ROOT / "cases" / name)
+
+
+def test_seconds_milliseconds_and_local_times_normalize() -> None:
+    assert parse_timestamp("1614852540") == parse_timestamp("1614852540000")
+    assert parse_timestamp("2021-03-04 18:09:00") == 1614852540
+
+
+def test_metric_baseline_precedes_window_filtering() -> None:
+    result = _case("bank-memory").summarize_metric(
+        "Redis02", "memory_used_pct", "2021-03-04 18:00:00", "2021-03-04 18:30:00"
+    )
+    assert result["baseline_count"] > result["window"]["count"]
+    assert result["window_max"] == 98
+    assert result["largest_deviation"]["relative_to_baseline"] == "high"
+
+
+def test_wide_and_long_metric_schemas_are_discovered() -> None:
+    bank = _case("bank-memory").list_metric_series()
+    market = _case("market-latency").list_metric_series()
+    telecom = _case("telecom-db").list_metric_series()
+    assert {item["kpi"] for item in bank["series"]} >= {"memory_used_pct", "mrt"}
+    assert any(item["component"] == "app" for item in bank["series"])
+    assert {item["kpi"] for item in market["series"]} >= {
+        "network_receive_latency_ms",
+        "mrt",
+    }
+    assert {item["kpi"] for item in telecom["series"]} >= {
+        "active_db_connections",
+        "avg_time",
+    }
+
+
+def test_logs_and_traces_are_bounded_and_normalized() -> None:
+    market = _case("market-latency")
+    logs = market.search_logs(
+        "2022-03-20 17:00:00", "2022-03-20 17:30:00", contains="latency", limit=1
+    )
+    assert len(logs["matches"]) == 1
+    assert logs["total_matches"] == 2
+    assert logs["truncated"]
+
+    traces = market.query_traces(
+        "2022-03-20 17:00:00", "2022-03-20 17:30:00", component="adservice-1"
+    )
+    assert traces["total_matches"] == 3
+    assert traces["spans"][1]["trace_id"] == "mtrace2"
+
+
+def test_invalid_query_bounds_fail_closed() -> None:
+    with pytest.raises(TelemetryError, match="between 1 and 50"):
+        _case("bank-memory").search_logs(
+            "2021-03-04 18:00:00", "2021-03-04 18:30:00", limit=51
+        )

@@ -1,0 +1,9 @@
+dataset: openrca
+data_root: /absolute/path/to/OpenRCA
+system: Bank
+evidence: all
+limit: 10
+message_limit: 24
+token_limit: 20000
+time_limit: 300
+cost_limit: 1.0

@@ -1,0 +1,152 @@
+"""Inspect tools exposing bounded, read-only telemetry operations."""
+
+from __future__ import annotations
+
+import json
+from typing import Literal
+
+from inspect_ai.tool import Tool, ToolError, tool
+from inspect_ai.util import store_as
+
+from inspect_rca_eval.state import CaseContext
+from inspect_rca_eval.telemetry import TelemetryError, TelemetryStore
+
+
+def _store() -> TelemetryStore:
+    context = store_as(CaseContext)
+    if not context.telemetry_dir:
+        raise ToolError("case telemetry has not been initialized")
+    try:
+        return TelemetryStore(context.telemetry_dir, context.timezone)
+    except TelemetryError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+def _result(operation: object) -> str:
+    return json.dumps(operation, sort_keys=True, separators=(",", ":"))
+
+
+def _tool_error(exc: TelemetryError) -> ToolError:
+    return ToolError(str(exc))
+
+
+@tool
+def list_components() -> Tool:
+    async def execute(source: Literal["metric"] = "metric") -> str:
+        """List components and files available in metric telemetry.
+
+        Args:
+            source: The metric source. This fixed value makes evidence ablations explicit.
+        """
+
+        return _result(_store().list_components(source))
+
+    return execute
+
+
+@tool
+def list_metric_series() -> Tool:
+    async def execute(
+        component: str | None = None,
+        name_contains: str | None = None,
+    ) -> str:
+        """List metric series and observation counts before querying values.
+
+        Args:
+            component: Optional exact component identifier.
+            name_contains: Optional case-insensitive substring for KPI names.
+        """
+
+        return _result(_store().list_metric_series(component, name_contains))
+
+    return execute
+
+
+@tool
+def summarize_metric() -> Tool:
+    async def execute(component: str, kpi: str, start: str, end: str) -> str:
+        """Summarize a KPI in a time window against its full-case baseline.
+
+        Baseline percentiles are calculated before time filtering so the query
+        cannot accidentally redefine the baseline as the incident itself.
+
+        Args:
+            component: Exact component identifier from list_metric_series.
+            kpi: Exact KPI name from list_metric_series.
+            start: Inclusive start in YYYY-MM-DD HH:MM:SS (UTC+8).
+            end: Inclusive end in YYYY-MM-DD HH:MM:SS (UTC+8).
+        """
+
+        try:
+            return _result(_store().summarize_metric(component, kpi, start, end))
+        except TelemetryError as exc:
+            raise _tool_error(exc) from exc
+
+    return execute
+
+
+@tool
+def search_logs() -> Tool:
+    async def execute(
+        start: str,
+        end: str,
+        component: str | None = None,
+        contains: str | None = None,
+        limit: int = 20,
+    ) -> str:
+        """Search logs in a bounded time range and return at most 50 rows.
+
+        Args:
+            start: Inclusive start in YYYY-MM-DD HH:MM:SS (UTC+8).
+            end: Inclusive end in YYYY-MM-DD HH:MM:SS (UTC+8).
+            component: Optional exact component identifier.
+            contains: Optional case-insensitive message substring.
+            limit: Maximum returned rows, from 1 to 50.
+        """
+
+        try:
+            return _result(_store().search_logs(start, end, component, contains, limit))
+        except TelemetryError as exc:
+            raise _tool_error(exc) from exc
+
+    return execute
+
+
+@tool
+def query_traces() -> Tool:
+    async def execute(
+        start: str,
+        end: str,
+        component: str | None = None,
+        trace_id: str | None = None,
+        limit: int = 20,
+    ) -> str:
+        """Query normalized trace spans and return at most 50 rows.
+
+        Args:
+            start: Inclusive start in YYYY-MM-DD HH:MM:SS (UTC+8).
+            end: Inclusive end in YYYY-MM-DD HH:MM:SS (UTC+8).
+            component: Optional exact component identifier.
+            trace_id: Optional exact trace identifier.
+            limit: Maximum returned rows, from 1 to 50.
+        """
+
+        try:
+            return _result(_store().query_traces(start, end, component, trace_id, limit))
+        except TelemetryError as exc:
+            raise _tool_error(exc) from exc
+
+    return execute
+
+
+def telemetry_tools(
+    evidence: Literal["metrics", "metrics-traces", "all"] = "all",
+) -> list[Tool]:
+    """Build the tool set used for full runs and evidence-source ablations."""
+
+    selected = [list_components(), list_metric_series(), summarize_metric()]
+    if evidence in ("metrics-traces", "all"):
+        selected.append(query_traces())
+    if evidence == "all":
+        selected.append(search_logs())
+    return selected

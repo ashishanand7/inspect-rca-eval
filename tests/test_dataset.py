@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+
+import pytest
+
+from inspect_rca_eval.dataset import (
+    DatasetContractError,
+    load_fixture_dataset,
+    load_openrca_dataset,
+    target_from_scoring_points,
+)
+from inspect_rca_eval.models import deserialize_target
+
+
+def test_fixture_dataset_has_stable_ids_and_no_label_metadata() -> None:
+    first = load_fixture_dataset()
+    second = load_fixture_dataset()
+
+    assert [sample.id for sample in first] == [
+        "fixture:bank-memory",
+        "fixture:market-latency",
+        "fixture:telecom-db",
+    ]
+    assert [sample.id for sample in first] == [sample.id for sample in second]
+    for sample in first:
+        assert sample.metadata is not None
+        target = deserialize_target(str(sample.target))
+        serialized_metadata = json.dumps(sample.metadata, sort_keys=True)
+        assert "root_causes" not in sample.metadata
+        assert "scoring_points" not in sample.metadata
+        for root_cause in target.root_causes:
+            assert root_cause.reason is not None
+            assert root_cause.component is not None
+            assert root_cause.reason not in serialized_metadata
+            assert root_cause.component not in serialized_metadata
+
+
+def test_fixture_fingerprint_is_stable_and_complete() -> None:
+    dataset = load_fixture_dataset()
+    fingerprints = {sample.metadata["dataset_sha256"] for sample in dataset if sample.metadata}
+    assert len(fingerprints) == 1
+    assert len(fingerprints.pop()) == 64
+
+
+def test_scoring_points_adapter_handles_multiple_causes() -> None:
+    target = target_from_scoring_points(
+        "The 1-th root cause occurrence time is within 1 minutes (i.e., <=1min) "
+        "of 2021-01-01 00:00:00\n"
+        "The 1-th predicted root cause component is api-1\n"
+        "The 2-th root cause occurrence time is within 1 minutes (i.e., <=1min) "
+        "of 2021-01-01 00:10:00\n"
+        "The 2-th predicted root cause component is db-1\n"
+    )
+    assert target.requested_fields == ["time", "component"]
+    assert [item.component for item in target.root_causes] == ["api-1", "db-1"]
+
+
+def test_missing_openrca_layout_fails_closed(tmp_path: Path) -> None:
+    with pytest.raises(DatasetContractError, match="could not find"):
+        load_openrca_dataset(str(tmp_path))
+
+
+def test_openrca_adapter_uses_record_only_for_telemetry_date(tmp_path: Path) -> None:
+    system = tmp_path / "dataset" / "Bank"
+    telemetry = system / "telemetry" / "2021_03_04" / "metric"
+    telemetry.mkdir(parents=True)
+    with (system / "query.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["task_index", "instruction", "scoring_points"])
+        writer.writeheader()
+        writer.writerow(
+            {
+                "task_index": "task_7",
+                "instruction": (
+                    "Investigate 2021-03-04 18:00:00 to 2021-03-04 18:30:00."
+                ),
+                "scoring_points": (
+                    "The only root cause occurrence time is within 1 minutes "
+                    "(i.e., <=1min) of 2021-03-04 18:09:00\n"
+                    "The only predicted root cause component is Redis02\n"
+                    "The only predicted root cause reason is high memory usage\n"
+                ),
+            }
+        )
+    with (system / "record.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["timestamp", "component", "reason"])
+        writer.writeheader()
+        writer.writerow(
+            {"timestamp": "1614852540", "component": "Redis02", "reason": "high memory usage"}
+        )
+    (telemetry / "container.csv").write_text(
+        "timestamp,cmdb_id,kpi_name,value\n1614852540,Redis02,memory_used_pct,97\n",
+        encoding="utf-8",
+    )
+
+    dataset = load_openrca_dataset(tmp_path, limit=1)
+    sample = dataset[0]
+    assert sample.id == "Bank:0000"
+    assert sample.metadata is not None
+    assert sample.metadata["window_start"] == "2021-03-04 18:00:00"
+    assert sample.metadata["fingerprint_scope"].startswith("query/record contents")
+    assert "component" not in sample.metadata
+    assert "reason" not in sample.metadata

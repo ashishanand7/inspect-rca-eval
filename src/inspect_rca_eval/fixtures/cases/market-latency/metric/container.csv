@@ -1,0 +1,15 @@
+timestamp,cmdb_id,kpi_name,value
+1647759600000,adservice-1,network_receive_latency_ms,8
+1647760800000,adservice-1,network_receive_latency_ms,9
+1647762000000,adservice-1,network_receive_latency_ms,8
+1647763200000,adservice-1,network_receive_latency_ms,10
+1647764400000,adservice-1,network_receive_latency_ms,9
+1647765600000,adservice-1,network_receive_latency_ms,8
+1647766800000,adservice-1,network_receive_latency_ms,11
+1647767100000,adservice-1,network_receive_latency_ms,487
+1647767400000,adservice-1,network_receive_latency_ms,522
+1647767700000,adservice-1,network_receive_latency_ms,455
+1647768000000,adservice-1,network_receive_latency_ms,62
+1647768600000,adservice-1,network_receive_latency_ms,13
+1647767100000,frontend-1,network_receive_latency_ms,12
+1647767400000,frontend-1,network_receive_latency_ms,11

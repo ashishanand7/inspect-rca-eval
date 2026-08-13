@@ -1,0 +1,5 @@
+log_id,timestamp,cmdb_id,log_name,value
+b1,1614852480,Redis02,redis,background save delayed
+b2,1614852540,Redis02,redis,memory pressure high memory usage eviction started
+b3,1614852600,bank-api,api,cache request timed out calling Redis02
+b4,1614852900,Redis02,redis,eviction pressure remains elevated

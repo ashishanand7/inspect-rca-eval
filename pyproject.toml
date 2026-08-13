@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "inspect-rca-eval"
+version = "0.1.0"
+description = "A reproducible Inspect AI evaluation for telemetry-grounded root-cause analysis"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = { text = "MIT" }
+authors = [{ name = "Ashish Anand" }]
+dependencies = [
+  "inspect-ai>=0.3.258,<0.4",
+  "pydantic>=2.10,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+  "mypy>=1.17,<2",
+  "pytest>=8.4,<9",
+  "pytest-asyncio>=1.1,<2",
+  "ruff>=0.12,<0.13",
+]
+
+[project.scripts]
+openrca-validate = "inspect_rca_eval.validate:main"
+openrca-report = "inspect_rca_eval.report:main"
+
+[project.entry-points.inspect_ai]
+inspect_rca_eval = "inspect_rca_eval._registry"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/inspect_rca_eval"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/configs", "/docs", "/reports", "/README.md", "/LICENSE"]
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+packages = ["inspect_rca_eval"]

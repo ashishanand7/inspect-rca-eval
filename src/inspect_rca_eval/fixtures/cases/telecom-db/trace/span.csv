@@ -1,0 +1,5 @@
+callType,startTime,elapsedTime,success,traceId,id,pid,cmdb_id,dsName,serviceName
+SQL query,1586570340000,23,true,ttrace1,tspan1,,db_003,orders,service_007
+db connection limit,1586571120000,1200,false,ttrace2,tspan2,,db_003,orders,service_007
+HTTP request,1586571120000,1241,false,ttrace2,tspan3,tspan2,service_007,,service_007
+db connection limit,1586571300000,1301,false,ttrace3,tspan4,,db_003,orders,service_007

@@ -1,0 +1,4 @@
+serviceName,startTime,avg_time,num,succee_num,succee_rate
+service_007,1586570400000,40,804,799,0.994
+service_007,1586571120000,1184,790,426,0.539
+service_007,1586571300000,1288,775,391,0.505
