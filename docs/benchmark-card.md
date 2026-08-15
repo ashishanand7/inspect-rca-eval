@@ -9,7 +9,7 @@ read-only queries.
 
 - Version: `0.1.0`
 - Prompt: `rca-agent-v3`
-- Scorer: `openrca-compatible-v1`
+- Scorer: `openrca-compatible-v2`
 Upstream source: `microsoft/OpenRCA@c1bd4af7f635171a1c31cdd567c07d698dff6abc`
 
 ## Intended use
@@ -93,7 +93,9 @@ The scorer mirrors upstream matching:
 
 Reported values are `overall` partial credit, `strict`, `format_valid`,
 `count_match`, and the requested per-field values. Mean and standard error are
-computed by Inspect for every value.
+computed by Inspect for every value. Unrequested field dimensions are recorded
+as unscored (`NaN`) so mixed OpenRCA task types aggregate without treating an
+absent criterion as incorrect.
 
 The implementation intentionally makes JSON validity stricter than upstream's
 regular-expression extraction. Consequently, malformed JSON that upstream

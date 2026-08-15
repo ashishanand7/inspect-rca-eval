@@ -18,6 +18,8 @@ from inspect_rca_eval.models import (
     parse_prediction,
 )
 
+_SCORING_FIELDS: tuple[RequestedField, ...] = ("time", "component", "reason")
+
 
 @dataclass(frozen=True)
 class EvaluationResult:
@@ -58,7 +60,12 @@ def score_prediction(completion: str, target: BenchmarkTarget) -> EvaluationResu
         "format_valid": float(parsed.format_valid),
         "count_match": float(count_match),
     }
-    base.update({field: 0.0 for field in target.requested_fields})
+    base.update(
+        {
+            field: 0.0 if field in target.requested_fields else float("nan")
+            for field in _SCORING_FIELDS
+        }
+    )
     if not parsed.format_valid:
         return EvaluationResult(
             base,
