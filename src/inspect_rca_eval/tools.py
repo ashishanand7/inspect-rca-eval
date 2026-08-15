@@ -49,15 +49,24 @@ def list_metric_series() -> Tool:
     async def execute(
         component: str | None = None,
         name_contains: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
     ) -> str:
-        """List metric series and observation counts before querying values.
+        """List metric series or rank anomalies in an incident window.
 
         Args:
             component: Optional exact component identifier.
             name_contains: Optional case-insensitive substring for KPI names.
+            start: Optional inclusive incident start in YYYY-MM-DD HH:MM:SS (UTC+8).
+            end: Optional inclusive incident end; required when start is provided.
         """
 
-        return _result(_store().list_metric_series(component, name_contains))
+        try:
+            return _result(
+                _store().list_metric_series(component, name_contains, start, end)
+            )
+        except TelemetryError as exc:
+            raise _tool_error(exc) from exc
 
     return execute
 

@@ -6,7 +6,11 @@ import argparse
 import json
 from pathlib import Path
 
-from inspect_rca_eval.dataset import load_fixture_dataset, load_openrca_dataset
+from inspect_rca_eval.dataset import (
+    load_fixture_dataset,
+    load_openrca_dataset,
+    parse_sample_indices,
+)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -17,6 +21,11 @@ def _parser() -> argparse.ArgumentParser:
         "--fixtures", action="store_true", help="validate bundled contract fixtures"
     )
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument(
+        "--sample-indices",
+        default=None,
+        help="comma-separated, zero-based source rows to validate",
+    )
     return parser
 
 
@@ -27,7 +36,12 @@ def main() -> None:
     if args.fixtures:
         dataset = load_fixture_dataset()
     elif args.data_root:
-        dataset = load_openrca_dataset(Path(args.data_root), args.system, args.limit)
+        dataset = load_openrca_dataset(
+            Path(args.data_root),
+            args.system,
+            args.limit,
+            parse_sample_indices(args.sample_indices),
+        )
     else:
         raise SystemExit("provide data_root or pass --fixtures")
     metadata = [sample.metadata or {} for sample in dataset]

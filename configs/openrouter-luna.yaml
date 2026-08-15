@@ -1,0 +1,11 @@
+# Project-local routing for GPT-5.6 Luna on this OpenRouter account.
+# Azure avoids the account's invalid, forced OpenAI BYOK credential.
+provider:
+  only:
+    - azure
+  allow_fallbacks: false
+  require_parameters: true
+
+# Inspect emits optional arguments that OpenAI rejects under strict tool schemas.
+# Runtime type checking and bounded telemetry validation remain enabled.
+strict_tools: false

@@ -40,6 +40,22 @@ def test_wide_and_long_metric_schemas_are_discovered() -> None:
     }
 
 
+def test_metric_series_can_rank_window_anomalies() -> None:
+    result = _case("bank-memory").list_metric_series(
+        start="2021-03-04 18:00:00",
+        end="2021-03-04 18:30:00",
+    )
+    scores = [item["anomaly_score"] for item in result["series"]]
+    assert scores == sorted(scores, reverse=True)
+    root = next(
+        item
+        for item in result["series"]
+        if item["component"] == "Redis02" and item["kpi"] == "memory_used_pct"
+    )
+    assert root["anomaly_direction"] == "high"
+    assert root["window_count"] > 0
+
+
 def test_logs_and_traces_are_bounded_and_normalized() -> None:
     market = _case("market-latency")
     logs = market.search_logs(

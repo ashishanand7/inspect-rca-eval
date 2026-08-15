@@ -6,10 +6,14 @@ from pathlib import Path
 from typing import Literal
 
 from inspect_ai import Task, task
-from inspect_ai.agent import react
+from inspect_ai.agent import AgentSubmit, react
 
 from inspect_rca_eval import __version__
-from inspect_rca_eval.dataset import load_fixture_dataset, load_openrca_dataset
+from inspect_rca_eval.dataset import (
+    load_fixture_dataset,
+    load_openrca_dataset,
+    parse_sample_indices,
+)
 from inspect_rca_eval.provenance import (
     OPENRCA_REPOSITORY,
     OPENRCA_REVISION,
@@ -29,8 +33,9 @@ you did not observe.
 
 Investigation protocol:
 1. Read the incident window and requested output fields from the user query.
-2. Inventory metric components and series. Compare suspicious series with the
-   full-case baseline using summarize_metric before drawing conclusions.
+2. Inventory metric components, then call list_metric_series with the incident
+   start/end to rank window anomalies. Confirm suspicious series with
+   summarize_metric before drawing conclusions.
 3. If available, inspect traces for propagation/latency evidence, then logs for
    corroborating error text. Absence of a sampled point is not proof of absence.
 4. All timestamps and answer times are UTC+8 (Asia/Shanghai).
@@ -49,6 +54,7 @@ def openrca_rca(
     system: str = "Bank",
     evidence: Literal["metrics", "metrics-traces", "all"] = "all",
     limit: int | None = None,
+    sample_indices: str | None = None,
     message_limit: int = 24,
     token_limit: int = 20_000,
     time_limit: int = 300,
@@ -61,7 +67,12 @@ def openrca_rca(
     else:
         if data_root is None:
             raise ValueError("data_root is required when dataset='openrca'")
-        samples = load_openrca_dataset(Path(data_root), system=system, limit=limit)
+        samples = load_openrca_dataset(
+            Path(data_root),
+            system=system,
+            limit=limit,
+            sample_indices=parse_sample_indices(sample_indices),
+        )
     sample_metadata = [sample.metadata or {} for sample in samples]
     fingerprints = sorted({item["dataset_sha256"] for item in sample_metadata})
     project_root = Path(__file__).resolve().parents[2]
@@ -69,7 +80,12 @@ def openrca_rca(
     return Task(
         dataset=samples,
         setup=prepare_case(),
-        solver=react(prompt=AGENT_PROMPT, tools=telemetry_tools(evidence), attempts=1),
+        solver=react(
+            prompt=AGENT_PROMPT,
+            tools=telemetry_tools(evidence),
+            attempts=1,
+            submit=AgentSubmit(answer_only=True),
+        ),
         scorer=root_cause_scorer(),
         message_limit=message_limit,
         token_limit=token_limit,

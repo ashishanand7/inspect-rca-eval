@@ -10,6 +10,7 @@ from inspect_rca_eval.dataset import (
     DatasetContractError,
     load_fixture_dataset,
     load_openrca_dataset,
+    parse_sample_indices,
     target_from_scoring_points,
 )
 from inspect_rca_eval.models import deserialize_target
@@ -63,6 +64,15 @@ def test_missing_openrca_layout_fails_closed(tmp_path: Path) -> None:
         load_openrca_dataset(str(tmp_path))
 
 
+def test_sample_indices_parser_fails_closed() -> None:
+    assert parse_sample_indices("15, 23,57") == [15, 23, 57]
+    assert parse_sample_indices(None) is None
+    with pytest.raises(DatasetContractError, match="duplicates"):
+        parse_sample_indices("15,15")
+    with pytest.raises(DatasetContractError, match="integers"):
+        parse_sample_indices("15,nope")
+
+
 def test_openrca_adapter_uses_record_only_for_telemetry_date(tmp_path: Path) -> None:
     system = tmp_path / "dataset" / "Bank"
     telemetry = system / "telemetry" / "2021_03_04" / "metric"
@@ -103,3 +113,41 @@ def test_openrca_adapter_uses_record_only_for_telemetry_date(tmp_path: Path) -> 
     assert sample.metadata["fingerprint_scope"].startswith("query/record contents")
     assert "component" not in sample.metadata
     assert "reason" not in sample.metadata
+
+
+def test_openrca_adapter_selects_explicit_source_rows_before_telemetry_check(
+    tmp_path: Path,
+) -> None:
+    system = tmp_path / "Bank"
+    telemetry = system / "telemetry" / "2021_03_09" / "metric"
+    telemetry.mkdir(parents=True)
+    fields = ["task_index", "instruction", "scoring_points"]
+    with (system / "query.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields)
+        writer.writeheader()
+        for day, component in (("04", "Redis02"), ("09", "Tomcat01")):
+            writer.writerow(
+                {
+                    "task_index": "task_3",
+                    "instruction": (
+                        f"Investigate 2021-03-{day} 08:00:00 to "
+                        f"2021-03-{day} 08:30:00."
+                    ),
+                    "scoring_points": (
+                        f"The only predicted root cause component is {component}\n"
+                    ),
+                }
+            )
+    with (system / "record.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["timestamp"])
+        writer.writeheader()
+        writer.writerow({"timestamp": "1614816300"})
+        writer.writerow({"timestamp": "1615248300"})
+    (telemetry / "metric.csv").write_text("timestamp,value\n1615248300,1\n", encoding="utf-8")
+
+    dataset = load_openrca_dataset(tmp_path, sample_indices=[1])
+
+    assert [sample.id for sample in dataset] == ["Bank:0001"]
+    assert dataset[0].metadata is not None
+    assert dataset[0].metadata["source_row_index"] == 1
+    assert len(dataset[0].metadata["selection_sha256"]) == 64

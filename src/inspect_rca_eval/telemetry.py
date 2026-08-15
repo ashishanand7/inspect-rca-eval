@@ -187,10 +187,18 @@ class TelemetryStore:
         self,
         component: str | None = None,
         name_contains: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
     ) -> dict[str, Any]:
-        """List available component/KPI pairs and their observation counts."""
+        """List series, optionally ranking anomalies in an incident window."""
 
-        counts: dict[tuple[str, str], int] = {}
+        if (start is None) != (end is None):
+            raise TelemetryError("start and end must be provided together")
+        start_ts = parse_timestamp(start, self.timezone) if start is not None else None
+        end_ts = parse_timestamp(end, self.timezone) if end is not None else None
+        if start_ts is not None and end_ts is not None and end_ts < start_ts:
+            raise TelemetryError("end must not be earlier than start")
+        observations: dict[tuple[str, str], list[MetricPoint]] = {}
         needle = name_contains.casefold() if name_contains else None
         for point in self._metric_points():
             if component is not None and point.component != component:
@@ -198,11 +206,62 @@ class TelemetryStore:
             if needle is not None and needle not in point.kpi.casefold():
                 continue
             key = (point.component, point.kpi)
-            counts[key] = counts.get(key, 0) + 1
-        series = [
-            {"component": key[0], "kpi": key[1], "observations": count}
-            for key, count in sorted(counts.items())
-        ]
+            observations.setdefault(key, []).append(point)
+        series: list[dict[str, Any]] = []
+        for key, points in observations.items():
+            item: dict[str, Any] = {
+                "component": key[0],
+                "kpi": key[1],
+                "observations": len(points),
+            }
+            if start_ts is not None and end_ts is not None:
+                window = [point.value for point in points if start_ts <= point.timestamp <= end_ts]
+                baseline = [
+                    point.value for point in points if not start_ts <= point.timestamp <= end_ts
+                ]
+                if not window or not baseline:
+                    continue
+                low = _percentile(baseline, 0.05)
+                median = _percentile(baseline, 0.50)
+                high = _percentile(baseline, 0.95)
+                window_min, window_max = min(window), max(window)
+                scale = max(high - low, abs(median) * 0.01, 1e-6)
+                high_severity = math.log1p(max(0.0, (window_max - high) / scale))
+                low_severity = math.log1p(max(0.0, (low - window_min) / scale))
+                high_persistence = sum(value > high for value in window) / len(window)
+                low_persistence = sum(value < low for value in window) / len(window)
+                high_score = high_severity * high_persistence
+                low_score = low_severity * low_persistence
+                score = max(high_score, low_score)
+                item.update(
+                    {
+                        "window_count": len(window),
+                        "window_min": window_min,
+                        "window_max": window_max,
+                        "baseline_p05": low,
+                        "baseline_p50": median,
+                        "baseline_p95": high,
+                        "anomaly_persistence": max(
+                            high_persistence if high_score >= low_score else low_persistence,
+                            0.0,
+                        ),
+                        "anomaly_direction": (
+                            "high" if high_score > low_score else "low" if low_score else "none"
+                        ),
+                        "anomaly_score": score,
+                    }
+                )
+            series.append(item)
+        if start_ts is not None:
+            series.sort(
+                key=lambda item: (
+                    -float(item["anomaly_score"]),
+                    str(item["component"]),
+                    str(item["kpi"]),
+                )
+            )
+        else:
+            series.sort(key=lambda item: (str(item["component"]), str(item["kpi"])))
         return {"series": series[:200], "truncated": len(series) > 200}
 
     def summarize_metric(

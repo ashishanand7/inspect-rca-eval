@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -152,6 +153,25 @@ def _resolve_system_dir(root: Path, system: str) -> Path:
     )
 
 
+def parse_sample_indices(value: str | None) -> list[int] | None:
+    """Parse a comma-separated, zero-based source-row selection."""
+
+    if value is None:
+        return None
+    parts = [part.strip() for part in value.split(",") if part.strip()]
+    if not parts:
+        raise DatasetContractError("sample_indices must contain at least one row index")
+    try:
+        indices = [int(part) for part in parts]
+    except ValueError as exc:
+        raise DatasetContractError("sample_indices must be comma-separated integers") from exc
+    if any(index < 0 for index in indices):
+        raise DatasetContractError("sample_indices cannot contain negative values")
+    if len(indices) != len(set(indices)):
+        raise DatasetContractError("sample_indices cannot contain duplicates")
+    return indices
+
+
 def _window(instruction: str, timestamp: float) -> tuple[str, str]:
     match = _WINDOW_PATTERN.search(instruction)
     if match:
@@ -168,6 +188,7 @@ def load_openrca_dataset(
     data_root: str | Path,
     system: str = "Bank",
     limit: int | None = None,
+    sample_indices: Sequence[int] | None = None,
 ) -> Dataset:
     """Adapt an on-disk OpenRCA system directory into Inspect samples.
 
@@ -185,23 +206,39 @@ def load_openrca_dataset(
         records = list(csv.DictReader(handle))
     if len(queries) != len(records):
         raise DatasetContractError("query.csv and record.csv row counts differ")
+    indexed_rows = [
+        (index, query, record)
+        for index, (query, record) in enumerate(zip(queries, records, strict=True))
+    ]
+    if sample_indices is not None:
+        if len(sample_indices) != len(set(sample_indices)):
+            raise DatasetContractError("sample_indices cannot contain duplicates")
+        if any(index < 0 or index >= len(indexed_rows) for index in sample_indices):
+            raise DatasetContractError(
+                f"sample_indices must be between 0 and {len(indexed_rows) - 1}"
+            )
+        indexed_rows = [indexed_rows[index] for index in sample_indices]
     if limit is not None:
         if limit < 1:
             raise DatasetContractError("limit must be positive")
-        queries, records = queries[:limit], records[:limit]
+        indexed_rows = indexed_rows[:limit]
+    if not indexed_rows:
+        raise DatasetContractError("OpenRCA selection contains no samples")
 
     index_fingerprint = sha256_files([query_path, record_path], base=system_dir)
+    selected_indices = [source_index for source_index, _, _ in indexed_rows]
+    selection_fingerprint = combine_sha256(*(str(index) for index in selected_indices))
     telemetry_dirs: set[Path] = set()
-    for index, record in enumerate(records):
+    for source_index, _, record in indexed_rows:
         try:
             timestamp = float(record["timestamp"])
         except (KeyError, TypeError, ValueError) as exc:
-            raise DatasetContractError(f"invalid record row {index}: {exc}") from exc
+            raise DatasetContractError(f"invalid record row {source_index}: {exc}") from exc
         date = datetime.fromtimestamp(timestamp, ZoneInfo(TIMEZONE)).strftime("%Y_%m_%d")
         telemetry_dir = (system_dir / "telemetry" / date).resolve()
         if not telemetry_dir.is_dir():
             raise DatasetContractError(
-                f"telemetry directory missing for row {index}: {telemetry_dir}"
+                f"telemetry directory missing for row {source_index}: {telemetry_dir}"
             )
         telemetry_dirs.add(telemetry_dir)
     telemetry_files = {
@@ -211,23 +248,27 @@ def load_openrca_dataset(
         if path.is_file()
     }
     telemetry_fingerprint = sha256_file_manifest(telemetry_files, base=system_dir)
-    fingerprint = combine_sha256(index_fingerprint, telemetry_fingerprint)
+    fingerprint = combine_sha256(
+        index_fingerprint,
+        selection_fingerprint,
+        telemetry_fingerprint,
+    )
     samples: list[Sample] = []
-    for index, (query, record) in enumerate(zip(queries, records, strict=True)):
+    for source_index, query, record in indexed_rows:
         try:
             timestamp = float(record["timestamp"])
             instruction = query["instruction"]
             target = target_from_scoring_points(query["scoring_points"])
         except (KeyError, TypeError, ValueError) as exc:
-            raise DatasetContractError(f"invalid source row {index}: {exc}") from exc
+            raise DatasetContractError(f"invalid source row {source_index}: {exc}") from exc
         date = datetime.fromtimestamp(timestamp, ZoneInfo(TIMEZONE)).strftime("%Y_%m_%d")
         telemetry_dir = (system_dir / "telemetry" / date).resolve()
         if not telemetry_dir.is_dir():
             raise DatasetContractError(
-                f"telemetry directory missing for row {index}: {telemetry_dir}"
+                f"telemetry directory missing for row {source_index}: {telemetry_dir}"
             )
         window_start, window_end = _window(instruction, timestamp)
-        sample_id = f"{system}:{index:04d}"
+        sample_id = f"{system}:{source_index:04d}"
         samples.append(
             Sample(
                 id=sample_id,
@@ -243,16 +284,17 @@ def load_openrca_dataset(
                     "window_end": window_end,
                     "timezone": TIMEZONE,
                     "source_kind": "openrca",
+                    "source_row_index": source_index,
                     "dataset_sha256": fingerprint,
                     "dataset_index_sha256": index_fingerprint,
+                    "selection_sha256": selection_fingerprint,
                     "telemetry_manifest_sha256": telemetry_fingerprint,
                     "fingerprint_scope": (
-                        "query/record contents plus telemetry relative paths and byte sizes"
+                        "query/record contents, selected source rows, and telemetry "
+                        "relative paths and byte sizes"
                     ),
                     "upstream_revision": OPENRCA_REVISION,
                 },
             )
         )
-    if not samples:
-        raise DatasetContractError("OpenRCA source contains no samples")
     return MemoryDataset(samples=samples, name=f"openrca-{system.lower().replace('/', '-')}")
