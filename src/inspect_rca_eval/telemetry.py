@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 Source = Literal["metric", "log", "trace"]
 MAX_ROWS = 50
 MAX_COMPONENTS = 500
-MAX_RANKED_SERIES = 20
+MAX_RANKED_SERIES = 10
 DEFAULT_EVIDENCE_ROWS = 5
 MAX_LOG_CHARS = 500
 

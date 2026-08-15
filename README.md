@@ -154,7 +154,7 @@ traces, and predictable output volume.
 Thresholds in `summarize_metric` are computed from the complete selected series
 before the incident window is applied. This prevents a subtle analysis bug where
 the fault window becomes its own baseline. Ranked metric discovery returns the
-top 20 series. Trace and log queries must be targeted, return five rows by
+top 10 series. Trace and log queries must be targeted, return five rows by
 default, and retain a hard maximum of 50. Inspect also enforces message, token,
 time, and cost limits at the task level.
 

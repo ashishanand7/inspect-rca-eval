@@ -9,7 +9,7 @@ from pathlib import Path
 
 OPENRCA_REPOSITORY = "https://github.com/microsoft/OpenRCA"
 OPENRCA_REVISION = "c1bd4af7f635171a1c31cdd567c07d698dff6abc"
-PROMPT_VERSION = "rca-agent-v2"
+PROMPT_VERSION = "rca-agent-v3"
 SCORER_VERSION = "openrca-compatible-v1"
 
 

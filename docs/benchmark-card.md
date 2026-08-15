@@ -8,7 +8,7 @@ OpenRCA task to Inspect AI while narrowing the model's access to auditable,
 read-only queries.
 
 - Version: `0.1.0`
-- Prompt: `rca-agent-v2`
+- Prompt: `rca-agent-v3`
 - Scorer: `openrca-compatible-v1`
 Upstream source: `microsoft/OpenRCA@c1bd4af7f635171a1c31cdd567c07d698dff6abc`
 
@@ -59,7 +59,7 @@ tools are available in the full condition:
 | Tool | Purpose | Bound |
 |---|---|---|
 | `list_components` | Inventory identifiers and source files | 500 metric components |
-| `list_metric_series` | Inventory or window-ranked component/KPI pairs | Top 20 ranked; 200 unranked |
+| `list_metric_series` | Inventory or window-ranked component/KPI pairs | Top 10 ranked; 200 unranked |
 | `summarize_metric` | Full-case baseline plus incident-window statistics | Aggregate only |
 | `query_traces` | Normalize targeted trace spans | 5 rows by default; hard max 50 |
 | `search_logs` | Filter targeted log text | 5 rows by default; hard max 50 |
