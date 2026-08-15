@@ -63,6 +63,7 @@ def test_logs_and_traces_are_bounded_and_normalized() -> None:
     )
     assert len(logs["matches"]) == 1
     assert logs["total_matches"] == 2
+    assert logs["total_matches_is_lower_bound"]
     assert logs["truncated"]
 
     traces = market.query_traces(
@@ -76,4 +77,12 @@ def test_invalid_query_bounds_fail_closed() -> None:
     with pytest.raises(TelemetryError, match="between 1 and 50"):
         _case("bank-memory").search_logs(
             "2021-03-04 18:00:00", "2021-03-04 18:30:00", limit=51
+        )
+    with pytest.raises(TelemetryError, match="requires component or contains"):
+        _case("bank-memory").search_logs(
+            "2021-03-04 18:00:00", "2021-03-04 18:30:00"
+        )
+    with pytest.raises(TelemetryError, match="requires component or trace_id"):
+        _case("bank-memory").query_traces(
+            "2021-03-04 18:00:00", "2021-03-04 18:30:00"
         )

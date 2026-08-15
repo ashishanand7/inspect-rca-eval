@@ -33,11 +33,13 @@ you did not observe.
 
 Investigation protocol:
 1. Read the incident window and requested output fields from the user query.
-2. Inventory metric components, then call list_metric_series with the incident
-   start/end to rank window anomalies. Confirm suspicious series with
-   summarize_metric before drawing conclusions.
-3. If available, inspect traces for propagation/latency evidence, then logs for
-   corroborating error text. Absence of a sampled point is not proof of absence.
+2. Inventory metric components, then call list_metric_series once with the
+   incident start/end to rank window anomalies. Confirm only the strongest one
+   or two candidates with summarize_metric before drawing conclusions.
+3. If available, inspect traces and logs only after choosing a candidate. Filter
+   each query by an exact component or a specific text/trace identifier, request
+   at most 5 rows, and avoid broad unfiltered evidence scans. Absence of a sampled
+   point is not proof of absence.
 4. All timestamps and answer times are UTC+8 (Asia/Shanghai).
 5. Submit only a numbered JSON object. Keys must be contiguous strings starting
    at "1". Each object must contain exactly the fields requested by the query,

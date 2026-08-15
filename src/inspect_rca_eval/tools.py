@@ -101,16 +101,16 @@ def search_logs() -> Tool:
         end: str,
         component: str | None = None,
         contains: str | None = None,
-        limit: int = 20,
+        limit: int = 5,
     ) -> str:
-        """Search logs in a bounded time range and return at most 50 rows.
+        """Search targeted logs in a bounded time range; returns 5 rows by default.
 
         Args:
             start: Inclusive start in YYYY-MM-DD HH:MM:SS (UTC+8).
             end: Inclusive end in YYYY-MM-DD HH:MM:SS (UTC+8).
-            component: Optional exact component identifier.
-            contains: Optional case-insensitive message substring.
-            limit: Maximum returned rows, from 1 to 50.
+            component: Exact component identifier, unless contains is provided.
+            contains: Case-insensitive message substring, unless component is provided.
+            limit: Maximum returned rows, from 1 to 50; keep this at or below 5.
         """
 
         try:
@@ -128,16 +128,16 @@ def query_traces() -> Tool:
         end: str,
         component: str | None = None,
         trace_id: str | None = None,
-        limit: int = 20,
+        limit: int = 5,
     ) -> str:
-        """Query normalized trace spans and return at most 50 rows.
+        """Query targeted trace spans; returns 5 rows by default.
 
         Args:
             start: Inclusive start in YYYY-MM-DD HH:MM:SS (UTC+8).
             end: Inclusive end in YYYY-MM-DD HH:MM:SS (UTC+8).
-            component: Optional exact component identifier.
-            trace_id: Optional exact trace identifier.
-            limit: Maximum returned rows, from 1 to 50.
+            component: Exact component identifier, unless trace_id is provided.
+            trace_id: Exact trace identifier, unless component is provided.
+            limit: Maximum returned rows, from 1 to 50; keep this at or below 5.
         """
 
         try:

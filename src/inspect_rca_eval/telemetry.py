@@ -15,7 +15,9 @@ from zoneinfo import ZoneInfo
 Source = Literal["metric", "log", "trace"]
 MAX_ROWS = 50
 MAX_COMPONENTS = 500
-MAX_LOG_CHARS = 2_000
+MAX_RANKED_SERIES = 20
+DEFAULT_EVIDENCE_ROWS = 5
+MAX_LOG_CHARS = 500
 
 _TIME_COLUMNS = ("timestamp", "startTime")
 _COMPONENT_COLUMNS = ("cmdb_id", "serviceName", "service", "bomc_id")
@@ -236,19 +238,24 @@ class TelemetryStore:
                 item.update(
                     {
                         "window_count": len(window),
-                        "window_min": window_min,
-                        "window_max": window_max,
-                        "baseline_p05": low,
-                        "baseline_p50": median,
-                        "baseline_p95": high,
-                        "anomaly_persistence": max(
-                            high_persistence if high_score >= low_score else low_persistence,
-                            0.0,
+                        "window_min": round(window_min, 6),
+                        "window_max": round(window_max, 6),
+                        "baseline_p05": round(low, 6),
+                        "baseline_p50": round(median, 6),
+                        "baseline_p95": round(high, 6),
+                        "anomaly_persistence": round(
+                            max(
+                                high_persistence
+                                if high_score >= low_score
+                                else low_persistence,
+                                0.0,
+                            ),
+                            6,
                         ),
                         "anomaly_direction": (
                             "high" if high_score > low_score else "low" if low_score else "none"
                         ),
-                        "anomaly_score": score,
+                        "anomaly_score": round(score, 6),
                     }
                 )
             series.append(item)
@@ -262,7 +269,12 @@ class TelemetryStore:
             )
         else:
             series.sort(key=lambda item: (str(item["component"]), str(item["kpi"])))
-        return {"series": series[:200], "truncated": len(series) > 200}
+        result_limit = MAX_RANKED_SERIES if start_ts is not None else 200
+        return {
+            "series": series[:result_limit],
+            "truncated": len(series) > result_limit,
+            "returned_limit": result_limit,
+        }
 
     def summarize_metric(
         self,
@@ -320,11 +332,13 @@ class TelemetryStore:
         end: str,
         component: str | None = None,
         contains: str | None = None,
-        limit: int = 20,
+        limit: int = DEFAULT_EVIDENCE_ROWS,
     ) -> dict[str, Any]:
         """Return a bounded set of matching log rows."""
 
         limit = _validated_limit(limit)
+        if component is None and contains is None:
+            raise TelemetryError("search_logs requires component or contains")
         start_ts, end_ts = parse_timestamp(start, self.timezone), parse_timestamp(
             end, self.timezone
         )
@@ -341,13 +355,13 @@ class TelemetryStore:
                     timestamp = parse_timestamp(raw_time, self.timezone)
                 except TelemetryError:
                     continue
-                message = " ".join(
-                    value for key, value in row.items() if key not in _IDENTIFIER_COLUMNS and value
-                )
                 if not start_ts <= timestamp <= end_ts:
                     continue
                 if component is not None and row_component != component:
                     continue
+                message = " ".join(
+                    value for key, value in row.items() if key not in _IDENTIFIER_COLUMNS and value
+                )
                 if needle is not None and needle not in message.casefold():
                     continue
                 total += 1
@@ -361,7 +375,19 @@ class TelemetryStore:
                             "file": path.name,
                         }
                     )
-        return {"matches": matches, "total_matches": total, "truncated": total > limit}
+                if total > limit:
+                    return {
+                        "matches": matches,
+                        "total_matches": total,
+                        "total_matches_is_lower_bound": True,
+                        "truncated": True,
+                    }
+        return {
+            "matches": matches,
+            "total_matches": total,
+            "total_matches_is_lower_bound": False,
+            "truncated": False,
+        }
 
     def query_traces(
         self,
@@ -369,11 +395,13 @@ class TelemetryStore:
         end: str,
         component: str | None = None,
         trace_id: str | None = None,
-        limit: int = 20,
+        limit: int = DEFAULT_EVIDENCE_ROWS,
     ) -> dict[str, Any]:
         """Return a bounded, normalized set of trace spans."""
 
         limit = _validated_limit(limit)
+        if component is None and trace_id is None:
+            raise TelemetryError("query_traces requires component or trace_id")
         start_ts, end_ts = parse_timestamp(start, self.timezone), parse_timestamp(
             end, self.timezone
         )
@@ -415,7 +443,19 @@ class TelemetryStore:
                             "file": path.name,
                         }
                     )
-        return {"spans": matches, "total_matches": total, "truncated": total > limit}
+                if total > limit:
+                    return {
+                        "spans": matches,
+                        "total_matches": total,
+                        "total_matches_is_lower_bound": True,
+                        "truncated": True,
+                    }
+        return {
+            "spans": matches,
+            "total_matches": total,
+            "total_matches_is_lower_bound": False,
+            "truncated": False,
+        }
 
 
 def _validated_limit(limit: int) -> int:

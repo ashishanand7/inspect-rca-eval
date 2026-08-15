@@ -153,9 +153,10 @@ traces, and predictable output volume.
 
 Thresholds in `summarize_metric` are computed from the complete selected series
 before the incident window is applied. This prevents a subtle analysis bug where
-the fault window becomes its own baseline. Trace and log responses are capped at
-50 rows, and Inspect enforces message, token, time, and cost limits at the task
-level.
+the fault window becomes its own baseline. Ranked metric discovery returns the
+top 20 series. Trace and log queries must be targeted, return five rows by
+default, and retain a hard maximum of 50. Inspect also enforces message, token,
+time, and cost limits at the task level.
 
 OpenRCA's source revision is pinned in task metadata. `uv.lock`, the fixture
 SHA-256, task version, prompt version, scorer version, model identity, and
