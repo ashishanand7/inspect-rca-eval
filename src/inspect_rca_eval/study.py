@@ -101,6 +101,12 @@ def _semantic_prediction(completion: str, target_json: str) -> str | None:
     return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
 
+def _completion_excerpt(completion: str, limit: int = 600) -> str:
+    """Keep submitted answers inspectable without copying long failed trajectories."""
+
+    return completion if len(completion) <= limit else completion[: limit - 3] + "..."
+
+
 def records_from_logs(logs: Sequence[EvalLog]) -> list[StudyRecord]:
     """Extract analysis records without counting discarded attempts as outcomes."""
 
@@ -133,7 +139,7 @@ def records_from_logs(logs: Sequence[EvalLog]) -> list[StudyRecord]:
                         str(field) for field in sample_metadata.get("requested_fields", [])
                     ),
                     target=_numbered_causes(target_json),
-                    completion=completion,
+                    completion=_completion_excerpt(completion),
                     semantic_prediction=_semantic_prediction(completion, target_json),
                     scores={key: _finite(score_mapping.get(key)) for key in _SCORES},
                     final_attempt_tokens=sum(item.total_tokens for item in usage),
@@ -146,7 +152,7 @@ def records_from_logs(logs: Sequence[EvalLog]) -> list[StudyRecord]:
     return records
 
 
-def _clustered_metric(records: Sequence[StudyRecord], metric: str) -> dict[str, float | None]:
+def _clustered_metric(records: Sequence[StudyRecord], metric: str) -> dict[str, Any]:
     by_case: dict[str, list[float]] = defaultdict(list)
     observed: list[float] = []
     for record in records:
@@ -158,8 +164,8 @@ def _clustered_metric(records: Sequence[StudyRecord], metric: str) -> dict[str, 
     return {
         "mean": _mean(observed),
         "case_cluster_stderr": _stderr(case_means),
-        "observations": float(len(observed)),
-        "cases": float(len(case_means)),
+        "observations": len(observed),
+        "cases": len(case_means),
     }
 
 
