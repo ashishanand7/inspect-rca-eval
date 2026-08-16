@@ -26,6 +26,46 @@ from inspect_rca_eval.scorer import root_cause_scorer
 from inspect_rca_eval.state import prepare_case
 from inspect_rca_eval.tools import submit_root_cause, telemetry_tools
 
+OFFICIAL_REASON_CATALOGS: dict[str, tuple[str, ...]] = {
+    # Pinned OpenRCA baseline vocabularies. These are system-wide candidate
+    # labels, not per-case ground truth:
+    # github.com/microsoft/OpenRCA/tree/c1bd4af7/rca/baseline/rca_agent/prompt
+    "Bank": (
+        "high CPU usage",
+        "high memory usage",
+        "network latency",
+        "network packet loss",
+        "high disk I/O read usage",
+        "high disk space usage",
+        "high JVM CPU load",
+        "JVM Out of Memory (OOM) Heap",
+    ),
+    "Market": (
+        "container CPU load",
+        "container memory load",
+        "container network packet retransmission",
+        "container network packet corruption",
+        "container network latency",
+        "container packet loss",
+        "container process termination",
+        "container read I/O load",
+        "container write I/O load",
+        "node CPU load",
+        "node CPU spike",
+        "node memory consumption",
+        "node disk read I/O consumption",
+        "node disk write I/O consumption",
+        "node disk space consumption",
+    ),
+    "Telecom": (
+        "CPU fault",
+        "network delay",
+        "network loss",
+        "db connection limit",
+        "db close",
+    ),
+}
+
 AGENT_PROMPT = """
 You are investigating a production incident from read-only telemetry. Work from
 evidence and use the available tools; do not guess identifiers or claim evidence
@@ -50,8 +90,8 @@ Investigation policy:
    Do not repeat an identical query. A missing sampled row is not proof of absence.
 5. Continue until the evidence converges or further read-only queries are
    unlikely to resolve the remaining uncertainty. Do not invent identifiers or
-   evidence. For a requested reason, return a short canonical fault category,
-   not a narrative diagnosis.
+   evidence. For a requested reason, select the exact label from the official
+   system-wide reason catalog below; do not substitute a synonym or narrative.
 6. All timestamps and answer times are UTC+8 (Asia/Shanghai).
 7. Submit only a numbered JSON object. Keys must be contiguous strings starting
    at "1". Each object must contain exactly the fields requested by the query,
@@ -61,6 +101,22 @@ Investigation policy:
    One numbered key represents one complete root-cause object; never number the
    individual fields. For one cause, the shape is {"1": {<requested fields>}}.
 """.strip()
+
+
+def agent_prompt_for_system(system: str) -> str:
+    """Add the public OpenRCA output vocabulary without exposing case labels."""
+
+    catalog_name = "Market" if system.startswith("Market/") else system
+    reasons = OFFICIAL_REASON_CATALOGS.get(catalog_name)
+    if not reasons:
+        return AGENT_PROMPT + "\n\nNo official reason catalog is configured for this system."
+    choices = "\n".join(f"- {reason}" for reason in reasons)
+    return (
+        AGENT_PROMPT
+        + "\n\nOfficial possible root cause reasons for this system "
+        "(benchmark-wide candidates, not case evidence):\n"
+        + choices
+    )
 
 
 @task
@@ -97,7 +153,7 @@ def openrca_rca(
         dataset=samples,
         setup=prepare_case(),
         solver=react(
-            prompt=AGENT_PROMPT,
+            prompt=agent_prompt_for_system(system),
             tools=telemetry_tools(evidence),
             attempts=1,
             submit=AgentSubmit(name="submit", tool=submit_root_cause(), answer_only=True),
