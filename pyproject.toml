@@ -27,6 +27,7 @@ dev = [
 [project.scripts]
 openrca-validate = "inspect_rca_eval.validate:main"
 openrca-report = "inspect_rca_eval.report:main"
+openrca-prior-baseline = "inspect_rca_eval.baseline:main"
 
 [project.entry-points.inspect_ai]
 inspect_rca_eval = "inspect_rca_eval._registry"
