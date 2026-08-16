@@ -11,7 +11,7 @@ def test_task_constructs_with_fixture_provenance() -> None:
     assert benchmark.version == "0.1.0"
     assert benchmark.metadata is not None
     assert benchmark.metadata["fixture_results_are_scientific_results"] is False
-    assert benchmark.message_limit == 60
+    assert benchmark.message_limit == 120
     assert benchmark.token_limit == 1_000_000
 
 

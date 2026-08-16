@@ -5,7 +5,7 @@ data_root: ../openrca-data-minimal
 system: Bank
 evidence: all
 sample_indices: 15,16,17,18,19,20,21,22,23,57
-message_limit: 60
+message_limit: 120
 token_limit: 1000000
 time_limit: 900
 cost_limit: 1.0
