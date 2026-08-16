@@ -147,6 +147,8 @@ def test_inspect_react_tools_and_scorer_end_to_end(tmp_path: Path) -> None:
         assert condition["tool_usage"]["submit"] == 1
         assert condition["providers"] == {}
         assert condition["recorded_gateway_cost_usd"] is None
+        assert condition["resource_runs"] == 0
+        assert condition["run_total_tokens"] is None
         assert condition["overall_stderr"] is None
     repeated_summary = summarize_logs([*logs, *logs])
     assert all(row["overall_stderr"] == 0.0 for row in repeated_summary["conditions"])

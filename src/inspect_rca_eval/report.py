@@ -7,6 +7,7 @@ import json
 import math
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from statistics import fmean, stdev
 from typing import Any
@@ -89,12 +90,40 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
     condition_gateway_costs: dict[tuple[str, str, str, str], list[float]] = defaultdict(
         list
     )
+    condition_run_tokens: dict[tuple[str, str, str, str], int] = defaultdict(int)
+    condition_run_costs: dict[tuple[str, str, str, str], float] = defaultdict(float)
+    condition_run_wall_time: dict[tuple[str, str, str, str], float] = defaultdict(float)
+    condition_resource_runs: dict[tuple[str, str, str, str], int] = defaultdict(int)
     errors = 0
     samples_seen = 0
     for log in logs:
         evidence = str((log.eval.metadata or {}).get("evidence", "unknown"))
         model = str(log.eval.model)
-        for sample in log.samples or []:
+        log_samples = list(log.samples or [])
+        log_conditions = {
+            (
+                str(sample.metadata.get("source_kind", "unknown")),
+                str(sample.metadata.get("system", "unknown")),
+                evidence,
+                model,
+            )
+            for sample in log_samples
+        }
+        if len(log_conditions) == 1 and log.stats is not None:
+            run_condition = next(iter(log_conditions))
+            run_usage = list(log.stats.model_usage.values())
+            condition_run_tokens[run_condition] += sum(
+                item.total_tokens for item in run_usage
+            )
+            condition_run_costs[run_condition] += sum(
+                item.total_cost for item in run_usage if item.total_cost is not None
+            )
+            if log.stats.completed_at is not None:
+                started = datetime.fromisoformat(log.stats.started_at)
+                completed = datetime.fromisoformat(log.stats.completed_at)
+                condition_run_wall_time[run_condition] += (completed - started).total_seconds()
+            condition_resource_runs[run_condition] += 1
+        for sample in log_samples:
             samples_seen += 1
             if sample.error is not None:
                 errors += 1
@@ -221,6 +250,24 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
             ),
         }
         row.update(_aggregate(scores))
+        row["resource_runs"] = condition_resource_runs[
+            (source, system, evidence, model)
+        ]
+        row["run_total_tokens"] = (
+            condition_run_tokens[(source, system, evidence, model)]
+            if row["resource_runs"]
+            else None
+        )
+        row["run_total_cost_usd"] = (
+            condition_run_costs[(source, system, evidence, model)]
+            if row["resource_runs"]
+            else None
+        )
+        row["run_wall_time_s"] = (
+            condition_run_wall_time[(source, system, evidence, model)]
+            if row["resource_runs"]
+            else None
+        )
         gateway_costs = condition_gateway_costs[(source, system, evidence, model)]
         row["recorded_gateway_cost_usd"] = sum(gateway_costs) if gateway_costs else None
         row["gateway_cost_call_records"] = len(gateway_costs)
@@ -247,8 +294,8 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
         "## Conditions",
         "",
         "| Evidence | Model | n | Errors | Overall | Strict | Format | Count | Time | "
-        "Component | Reason | Tokens | Estimated cost USD | Recorded gateway cost USD | "
-        "Seconds |",
+        "Component | Reason | Mean final-attempt tokens | Final-attempt cost USD | "
+        "Recorded gateway cost USD | Mean seconds |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in summary["conditions"]:
@@ -291,10 +338,13 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
             "> Estimated cost uses the checked-in rate table. Recorded gateway cost",
             "> sums only raw responses retained in the Inspect log; the call fraction",
             "> makes incomplete coverage explicit.",
+            "> Final-attempt token/cost columns omit work discarded by whole-sample",
+            "> retries. The run-resource table includes those attempts.",
             "",
             "## Reliability and behavior",
             "",
-            "| Evidence | Model | Limits | Sample retries | HTTP retries | Model calls | "
+            "| Evidence | Model | Limits | Sample retries | Retained HTTP retries | "
+            "Model calls | "
             "Tool calls | Tool errors | First-submit pass | Rejected submissions | "
             "Providers in raw call records |",
             "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
@@ -310,6 +360,35 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
             f"{row['tool_calls']} | {row['tool_errors']} | "
             f"{row['first_submit_passes']}/{row['submitted_samples']} | "
             f"{row['rejected_submissions']} | {providers} |"
+        )
+    lines.extend(
+        [
+            "",
+            "> Event-level counts describe retained sample attempts. Inspect preserves the",
+            "> number of discarded sample retries and their resource usage, but not every",
+            "> intermediate tool/model event from those attempts.",
+            "",
+            "## Run resources",
+            "",
+            "| Evidence | Model | Runs | Total tokens | Estimated cost USD | Wall time |",
+            "|---|---|---:|---:|---:|---:|",
+        ]
+    )
+    for row in summary["conditions"]:
+        run_tokens = (
+            "—" if row["run_total_tokens"] is None else f"{row['run_total_tokens']:.0f}"
+        )
+        run_cost = (
+            "—"
+            if row["run_total_cost_usd"] is None
+            else f"{row['run_total_cost_usd']:.4f}"
+        )
+        wall_time = (
+            "—" if row["run_wall_time_s"] is None else f"{row['run_wall_time_s']:.0f}s"
+        )
+        lines.append(
+            f"| {row['evidence']} | {row['model']} | {row['resource_runs']} | "
+            f"{run_tokens} | {run_cost} | {wall_time} |"
         )
     lines.extend(
         [
