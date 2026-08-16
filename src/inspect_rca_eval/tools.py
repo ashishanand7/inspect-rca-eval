@@ -8,6 +8,7 @@ from typing import Literal
 from inspect_ai.tool import Tool, ToolError, tool
 from inspect_ai.util import store_as
 
+from inspect_rca_eval.models import parse_prediction
 from inspect_rca_eval.state import CaseContext
 from inspect_rca_eval.telemetry import TelemetryError, TelemetryStore
 
@@ -150,6 +151,27 @@ def query_traces() -> Tool:
             return _result(_store().query_traces(start, end, component, trace_id, limit))
         except TelemetryError as exc:
             raise _tool_error(exc) from exc
+
+    return execute
+
+
+@tool
+def submit_root_cause() -> Tool:
+    async def execute(answer: str) -> str:
+        """Submit one final numbered JSON object for evaluation.
+
+        Args:
+            answer: JSON shaped as {"1": {<all and only requested fields>}}.
+        """
+
+        context = store_as(CaseContext)
+        parsed = parse_prediction(answer, context.requested_fields)
+        if not parsed.format_valid:
+            raise ToolError(
+                f"submission rejected: {parsed.error}. One numbered key represents one "
+                "root-cause object; correct the JSON and submit again."
+            )
+        return answer
 
     return execute
 

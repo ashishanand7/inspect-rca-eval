@@ -9,6 +9,7 @@ from inspect_rca_eval.tools import (
     list_metric_series,
     query_traces,
     search_logs,
+    submit_root_cause,
     summarize_metric,
 )
 
@@ -79,5 +80,6 @@ __all__ = [
     "query_traces",
     "root_cause_scorer",
     "search_logs",
+    "submit_root_cause",
     "summarize_metric",
 ]

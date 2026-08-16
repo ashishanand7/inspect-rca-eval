@@ -24,7 +24,7 @@ from inspect_rca_eval.provenance import (
 )
 from inspect_rca_eval.scorer import root_cause_scorer
 from inspect_rca_eval.state import prepare_case
-from inspect_rca_eval.tools import telemetry_tools
+from inspect_rca_eval.tools import submit_root_cause, telemetry_tools
 
 AGENT_PROMPT = """
 You are investigating a production incident from read-only telemetry. Work from
@@ -56,6 +56,8 @@ Investigation policy:
    using these names when applicable: "root cause occurrence datetime",
    "root cause component", and "root cause reason". Format times as
    YYYY-MM-DD HH:MM:SS. Do not include prose or Markdown in the submitted answer.
+   One numbered key represents one complete root-cause object; never number the
+   individual fields. For one cause, the shape is {"1": {<requested fields>}}.
 """.strip()
 
 
@@ -96,7 +98,7 @@ def openrca_rca(
             prompt=AGENT_PROMPT,
             tools=telemetry_tools(evidence),
             attempts=1,
-            submit=AgentSubmit(answer_only=True),
+            submit=AgentSubmit(name="submit", tool=submit_root_cause(), answer_only=True),
         ),
         scorer=root_cause_scorer(),
         message_limit=message_limit,

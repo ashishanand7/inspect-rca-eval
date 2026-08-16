@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from inspect_ai.solver import Generate, Solver, TaskState, solver
 from inspect_ai.util import StoreModel, store_as
+from pydantic import Field
+
+from inspect_rca_eval.models import RequestedField
 
 
 class CaseContext(StoreModel):
@@ -14,6 +17,7 @@ class CaseContext(StoreModel):
     window_end: str = ""
     timezone: str = "Asia/Shanghai"
     case_id: str = ""
+    requested_fields: list[RequestedField] = Field(default_factory=list)
 
 
 @solver
@@ -22,7 +26,13 @@ def prepare_case() -> Solver:
 
     async def solve(state: TaskState, generate: Generate) -> TaskState:
         del generate
-        required = ("telemetry_dir", "window_start", "window_end", "case_id")
+        required = (
+            "telemetry_dir",
+            "window_start",
+            "window_end",
+            "case_id",
+            "requested_fields",
+        )
         missing = [key for key in required if not state.metadata.get(key)]
         if missing:
             raise ValueError(f"sample metadata is missing: {', '.join(missing)}")
@@ -32,6 +42,7 @@ def prepare_case() -> Solver:
         context.window_end = str(state.metadata["window_end"])
         context.timezone = str(state.metadata.get("timezone", "Asia/Shanghai"))
         context.case_id = str(state.metadata["case_id"])
+        context.requested_fields = list(state.metadata["requested_fields"])
         return state
 
     return solve
