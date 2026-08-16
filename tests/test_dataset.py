@@ -68,6 +68,7 @@ def test_sample_indices_parser_fails_closed() -> None:
     assert parse_sample_indices("15, 23,57") == [15, 23, 57]
     assert parse_sample_indices(15) == [15]
     assert parse_sample_indices([15, 23, 57]) == [15, 23, 57]
+    assert parse_sample_indices(["15", "23", "57"]) == [15, 23, 57]
     assert parse_sample_indices(None) is None
     with pytest.raises(DatasetContractError, match="duplicates"):
         parse_sample_indices("15,15")
@@ -79,6 +80,8 @@ def test_sample_indices_parser_fails_closed() -> None:
         parse_sample_indices([15, 15])
     with pytest.raises(DatasetContractError, match="negative"):
         parse_sample_indices([15, -1])
+    with pytest.raises(DatasetContractError, match="integers"):
+        parse_sample_indices(["15", "nope"])
 
 
 def test_openrca_adapter_uses_record_only_for_telemetry_date(tmp_path: Path) -> None:

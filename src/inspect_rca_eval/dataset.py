@@ -153,7 +153,9 @@ def _resolve_system_dir(root: Path, system: str) -> Path:
     )
 
 
-def parse_sample_indices(value: str | int | Sequence[int] | None) -> list[int] | None:
+def parse_sample_indices(
+    value: str | int | Sequence[str | int] | None,
+) -> list[int] | None:
     """Parse zero-based source rows from CLI scalar, string, or list values."""
 
     if value is None:
@@ -173,9 +175,16 @@ def parse_sample_indices(value: str | int | Sequence[int] | None) -> list[int] |
     else:
         if not value:
             raise DatasetContractError("sample_indices must contain at least one row index")
-        if any(not isinstance(index, int) for index in value):
-            raise DatasetContractError("sample_indices must contain only integers")
-        indices = list(value)
+        indices = []
+        for index in value:
+            if isinstance(index, bool) or not isinstance(index, str | int):
+                raise DatasetContractError("sample_indices must contain only integers")
+            try:
+                indices.append(int(index))
+            except ValueError as exc:
+                raise DatasetContractError(
+                    "sample_indices must contain only integers"
+                ) from exc
     if any(index < 0 for index in indices):
         raise DatasetContractError("sample_indices cannot contain negative values")
     if len(indices) != len(set(indices)):

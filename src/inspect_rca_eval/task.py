@@ -126,7 +126,7 @@ def openrca_rca(
     system: str = "Bank",
     evidence: Literal["metrics", "metrics-traces", "all"] = "all",
     limit: int | None = None,
-    sample_indices: str | int | list[int] | None = None,
+    sample_indices: str | int | list[str | int] | None = None,
     message_limit: int = 120,
     token_limit: int = 1_000_000,
     time_limit: int = 900,
