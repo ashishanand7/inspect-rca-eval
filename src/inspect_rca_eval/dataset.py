@@ -153,22 +153,29 @@ def _resolve_system_dir(root: Path, system: str) -> Path:
     )
 
 
-def parse_sample_indices(value: str | int | None) -> list[int] | None:
-    """Parse a scalar or comma-separated, zero-based source-row selection."""
+def parse_sample_indices(value: str | int | Sequence[int] | None) -> list[int] | None:
+    """Parse zero-based source rows from CLI scalar, string, or list values."""
 
     if value is None:
         return None
     if isinstance(value, int):
-        if value < 0:
-            raise DatasetContractError("sample_indices cannot contain negative values")
-        return [value]
-    parts = [part.strip() for part in value.split(",") if part.strip()]
-    if not parts:
-        raise DatasetContractError("sample_indices must contain at least one row index")
-    try:
-        indices = [int(part) for part in parts]
-    except ValueError as exc:
-        raise DatasetContractError("sample_indices must be comma-separated integers") from exc
+        indices = [value]
+    elif isinstance(value, str):
+        parts = [part.strip() for part in value.split(",") if part.strip()]
+        if not parts:
+            raise DatasetContractError("sample_indices must contain at least one row index")
+        try:
+            indices = [int(part) for part in parts]
+        except ValueError as exc:
+            raise DatasetContractError(
+                "sample_indices must be comma-separated integers"
+            ) from exc
+    else:
+        if not value:
+            raise DatasetContractError("sample_indices must contain at least one row index")
+        if any(not isinstance(index, int) for index in value):
+            raise DatasetContractError("sample_indices must contain only integers")
+        indices = list(value)
     if any(index < 0 for index in indices):
         raise DatasetContractError("sample_indices cannot contain negative values")
     if len(indices) != len(set(indices)):
