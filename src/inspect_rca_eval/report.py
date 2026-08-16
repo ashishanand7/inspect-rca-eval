@@ -8,7 +8,7 @@ import math
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from statistics import fmean
+from statistics import fmean, stdev
 from typing import Any
 
 from inspect_ai.event import ModelEvent, ToolEvent
@@ -50,6 +50,9 @@ def _aggregate(scores: Sequence[Mapping[str, float]]) -> dict[str, float | None]
     for metric in _SCORE_METRICS:
         observed = [score[metric] for score in scores if metric in score]
         values[metric] = fmean(observed) if observed else None
+        values[f"{metric}_stderr"] = (
+            stdev(observed) / math.sqrt(len(observed)) if len(observed) > 1 else None
+        )
     for metric, output_name in (
         ("total_tokens", "mean_total_tokens"),
         ("cost_usd", "mean_cost_usd"),
@@ -231,18 +234,22 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in summary["conditions"]:
-        metrics = [
-            "—" if row[key] is None else f"{row[key]:.3f}"
-            for key in (
-                "overall",
-                "strict",
-                "format_valid",
-                "count_match",
-                "time",
-                "component",
-                "reason",
-            )
-        ]
+        metrics = []
+        for key in (
+            "overall",
+            "strict",
+            "format_valid",
+            "count_match",
+            "time",
+            "component",
+            "reason",
+        ):
+            if row[key] is None:
+                metrics.append("—")
+            elif key in {"overall", "strict"} and row[f"{key}_stderr"] is not None:
+                metrics.append(f"{row[key]:.3f} ± {row[f'{key}_stderr']:.3f}")
+            else:
+                metrics.append(f"{row[key]:.3f}")
         cost = "—" if row["total_cost_usd"] is None else f"{row['total_cost_usd']:.4f}"
         if row["recorded_gateway_cost_usd"] is None:
             gateway_cost = "—"
@@ -261,6 +268,8 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
         )
     lines.extend(
         [
+            "",
+            "> Overall and strict values show mean ± standard error when n > 1.",
             "",
             "## Reliability and behavior",
             "",
