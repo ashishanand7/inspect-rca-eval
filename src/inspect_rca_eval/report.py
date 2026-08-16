@@ -118,7 +118,7 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
             condition_run_costs[run_condition] += sum(
                 item.total_cost for item in run_usage if item.total_cost is not None
             )
-            if log.stats.completed_at is not None:
+            if log.stats.started_at and log.stats.completed_at:
                 started = datetime.fromisoformat(log.stats.started_at)
                 completed = datetime.fromisoformat(log.stats.completed_at)
                 condition_run_wall_time[run_condition] += (completed - started).total_seconds()
