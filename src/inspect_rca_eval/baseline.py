@@ -180,7 +180,12 @@ def evaluate_prior_baseline(
             "requested_fields": list(target.requested_fields),
             "prediction": prediction,
         }
-        row.update(result.values)
+        row.update(
+            {
+                key: value if math.isfinite(value) else None
+                for key, value in result.values.items()
+            }
+        )
         rows.append(row)
 
     first_metadata = samples[0].metadata or {}
@@ -219,8 +224,8 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
     for row in summary["rows"]:
         values = []
         for key in ("time", "component", "reason"):
-            value = float(row[key])
-            values.append("—" if not math.isfinite(value) else f"{value:.3f}")
+            value = row[key]
+            values.append("—" if value is None else f"{float(value):.3f}")
         lines.append(
             f"| {row['sample_id']} | {row['task_index']} | "
             f"{', '.join(row['requested_fields'])} | {row['overall']:.3f} | "
