@@ -516,8 +516,32 @@ def _run_resources(logs: Sequence[EvalLog]) -> dict[str, Any]:
                 "wall_time_s": wall_time,
             }
         )
+    grouped: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        grouped[(str(row["evidence"]), int(row["epoch"]))].append(row)
+    by_evidence_epoch = []
+    for (evidence, epoch), group in sorted(grouped.items()):
+        costs = [
+            float(row["estimated_cost_usd"])
+            for row in group
+            if row["estimated_cost_usd"] is not None
+        ]
+        wall_times = [
+            float(row["wall_time_s"]) for row in group if row["wall_time_s"] is not None
+        ]
+        by_evidence_epoch.append(
+            {
+                "evidence": evidence,
+                "epoch": epoch,
+                "runs": len(group),
+                "total_tokens": sum(int(row["total_tokens"]) for row in group),
+                "estimated_cost_usd": sum(costs) if costs else None,
+                "cumulative_model_run_wall_time_s": sum(wall_times) if wall_times else None,
+            }
+        )
     return {
         "runs": rows,
+        "by_evidence_epoch": by_evidence_epoch,
         "total_tokens": sum(row["total_tokens"] for row in rows),
         "estimated_cost_usd": sum(
             row["estimated_cost_usd"] for row in rows if row["estimated_cost_usd"] is not None
@@ -706,6 +730,32 @@ def render_markdown(analysis: Mapping[str, Any]) -> str:
                 f"{row['pairwise_semantic_agreement']:.1%} | "
                 f"{row['strict_outcome_stable_cases']}/{row['cases']} |"
             )
+    lines.extend(
+        [
+            "",
+            "## Full-run resources by evidence epoch",
+            "",
+            "| Evidence | Epoch | Runs | Total tokens | Estimated cost USD | "
+            "Cumulative model-run time |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+    )
+    for row in analysis["resources"]["by_evidence_epoch"]:
+        cost = row["estimated_cost_usd"]
+        wall_time = row["cumulative_model_run_wall_time_s"]
+        cost_cell = "—" if cost is None else f"{cost:.4f}"
+        wall_cell = "—" if wall_time is None else f"{wall_time:.0f}s"
+        lines.append(
+            f"| {row['evidence']} | {row['epoch']} | {row['runs']} | "
+            f"{row['total_tokens']} | {cost_cell} | {wall_cell} |"
+        )
+    lines.extend(
+        [
+            "",
+            "> Full-run totals include work discarded by whole-sample retries. Wall",
+            "> time is summed across model runs and is not end-to-end study latency.",
+        ]
+    )
     lines.extend(
         [
             "",
