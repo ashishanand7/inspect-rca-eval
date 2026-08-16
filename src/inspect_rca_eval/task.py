@@ -128,7 +128,7 @@ def openrca_rca(
     limit: int | None = None,
     sample_indices: str | int | None = None,
     message_limit: int = 60,
-    token_limit: int = 250_000,
+    token_limit: int = 1_000_000,
     time_limit: int = 900,
     cost_limit: float | None = 1.0,
 ) -> Task:

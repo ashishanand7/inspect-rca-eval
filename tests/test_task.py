@@ -12,7 +12,7 @@ def test_task_constructs_with_fixture_provenance() -> None:
     assert benchmark.metadata is not None
     assert benchmark.metadata["fixture_results_are_scientific_results"] is False
     assert benchmark.message_limit == 60
-    assert benchmark.token_limit == 250_000
+    assert benchmark.token_limit == 1_000_000
 
 
 def test_real_dataset_requires_root() -> None:
