@@ -288,6 +288,9 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
         [
             "",
             "> Overall and strict values show mean ± standard error when n > 1.",
+            "> Estimated cost uses the checked-in rate table. Recorded gateway cost",
+            "> sums only raw responses retained in the Inspect log; the call fraction",
+            "> makes incomplete coverage explicit.",
             "",
             "## Reliability and behavior",
             "",
