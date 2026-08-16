@@ -55,7 +55,7 @@ def list_metric_series() -> Tool:
         offset: int = 0,
         limit: int = 20,
     ) -> str:
-        """Page metric series and rank components in an incident window.
+        """Page metric series and rank components and within-window changes.
 
         Args:
             component: Optional exact component identifier.

@@ -33,11 +33,13 @@ you did not observe.
 
 Investigation policy:
 1. Read the incident window and requested output fields from the user query.
-2. Call list_metric_series with the incident start/end. Compare its component
-   rankings as well as its individual KPI page. Use the exact component and KPI
-   identifiers it returns. If the leading evidence is ambiguous, inspect later
-   pages or filter by a plausible component or KPI. Use list_components only if
-   the ranked query is empty.
+2. Call list_metric_series with the full incident start/end. Compare its
+   within-window change candidates, component rankings, and individual KPI page.
+   A large anomaly already present at the window boundary has weak timing evidence:
+   do not settle on it before inspecting strong multi-sample changes that begin
+   later in the window. Use the exact component and KPI identifiers returned. If
+   the leading evidence is ambiguous, inspect later pages or filter by a plausible
+   component or KPI. Use list_components only if the ranked query is empty.
 3. Use summarize_metric to compare plausible candidates against the same
    outside-window reference. When time is requested, infer the onset of a
    sustained, causally relevant material anomaly from its runs; the largest

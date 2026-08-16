@@ -18,6 +18,7 @@ MAX_COMPONENTS = 500
 MAX_SERIES_PAGE = 100
 DEFAULT_SERIES_PAGE = 20
 MAX_RANKED_COMPONENTS = 20
+MAX_CHANGE_CANDIDATES = 10
 DEFAULT_EVIDENCE_ROWS = 5
 MAX_LOG_CHARS = 500
 
@@ -168,18 +169,12 @@ def _component_rankings(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
         summaries.append(
             {
                 "component": component,
-                "series_count": len(ordered),
-                "anomalous_series": sum(
-                    float(item.get("anomaly_score", 0.0)) > 0 for item in ordered
-                ),
                 "max_anomaly_score": round(scores[0], 6),
                 "top3_mean_anomaly_score": round(fmean(scores), 6),
                 "top_series": [
                     {
                         "kpi": item["kpi"],
                         "anomaly_score": item["anomaly_score"],
-                        "anomaly_direction": item["anomaly_direction"],
-                        "anomaly_persistence": item["anomaly_persistence"],
                     }
                     for item in top
                 ],
@@ -189,7 +184,6 @@ def _component_rankings(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
         key=lambda item: (
             -float(item["max_anomaly_score"]),
             -float(item["top3_mean_anomaly_score"]),
-            -int(item["anomalous_series"]),
             str(item["component"]),
         )
     )
@@ -318,7 +312,15 @@ class TelemetryStore:
                 "observations": len(points),
             }
             if start_ts is not None and end_ts is not None:
-                window = [point.value for point in points if start_ts <= point.timestamp <= end_ts]
+                window_points = sorted(
+                    (
+                        point
+                        for point in points
+                        if start_ts <= point.timestamp <= end_ts
+                    ),
+                    key=lambda point: point.timestamp,
+                )
+                window = [point.value for point in window_points]
                 baseline = [
                     point.value for point in points if not start_ts <= point.timestamp <= end_ts
                 ]
@@ -336,6 +338,11 @@ class TelemetryStore:
                 high_score = high_severity * high_persistence
                 low_score = low_severity * low_persistence
                 score = max(high_score, low_score)
+                material_low, material_high = low - (2 * scale), high + (2 * scale)
+                material_runs = _anomaly_runs(window_points, material_low, material_high)
+                first_material_time = (
+                    str(material_runs[0]["start"]) if material_runs else None
+                )
                 item.update(
                     {
                         "window_count": len(window),
@@ -357,6 +364,11 @@ class TelemetryStore:
                             "high" if high_score > low_score else "low" if low_score else "none"
                         ),
                         "anomaly_score": round(score, 6),
+                        "first_material_anomaly_time": first_material_time,
+                        "material_anomaly_run_count": len(material_runs),
+                        "longest_material_anomaly_run": max(
+                            (int(run["count"]) for run in material_runs), default=0
+                        ),
                     }
                 )
             series.append(item)
@@ -370,7 +382,27 @@ class TelemetryStore:
             )
         else:
             series.sort(key=lambda item: (str(item["component"]), str(item["kpi"])))
-        page = series[offset : offset + limit]
+        raw_page = series[offset : offset + limit]
+        page = (
+            [
+                {
+                    key: item[key]
+                    for key in (
+                        "component",
+                        "kpi",
+                        "window_count",
+                        "anomaly_score",
+                        "anomaly_direction",
+                        "anomaly_persistence",
+                        "first_material_anomaly_time",
+                        "longest_material_anomaly_run",
+                    )
+                }
+                for item in raw_page
+            ]
+            if start_ts is not None
+            else raw_page
+        )
         next_offset = offset + len(page)
         truncated = next_offset < len(series)
         result: dict[str, Any] = {
@@ -384,8 +416,40 @@ class TelemetryStore:
         }
         if start_ts is not None:
             component_rankings = _component_rankings(series)
+            change_candidates = [
+                {
+                    "component": item["component"],
+                    "kpi": item["kpi"],
+                    "anomaly_score": item["anomaly_score"],
+                    "first_material_anomaly_time": item[
+                        "first_material_anomaly_time"
+                    ],
+                    "longest_material_anomaly_run": item[
+                        "longest_material_anomaly_run"
+                    ],
+                }
+                for item in series
+                if item["first_material_anomaly_time"] is not None
+                and parse_timestamp(
+                    str(item["first_material_anomaly_time"]), self.timezone
+                )
+                > start_ts
+            ]
+            change_candidates.sort(
+                key=lambda item: (
+                    -float(item["anomaly_score"]),
+                    -int(item["longest_material_anomaly_run"]),
+                    str(item["component"]),
+                    str(item["kpi"]),
+                )
+            )
             result.update(
                 {
+                    "change_candidates": change_candidates[:MAX_CHANGE_CANDIDATES],
+                    "change_candidates_total": len(change_candidates),
+                    "change_candidates_truncated": (
+                        len(change_candidates) > MAX_CHANGE_CANDIDATES
+                    ),
                     "component_rankings": component_rankings[:MAX_RANKED_COMPONENTS],
                     "component_rankings_total": len(component_rankings),
                     "component_rankings_truncated": (

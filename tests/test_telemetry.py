@@ -78,6 +78,12 @@ def test_metric_series_supports_paging_and_component_rankings() -> None:
     assert first["series"] != second["series"]
     assert first["component_rankings"][0]["component"] == "Redis02"
     assert first["component_rankings"][0]["top_series"][0]["kpi"] == "memory_used_pct"
+    change = first["change_candidates"][0]
+    assert change["component"] == "Redis02"
+    assert change["kpi"] == "memory_used_pct"
+    assert change["first_material_anomaly_time"] == "2021-03-04 18:09:00"
+    assert change["longest_material_anomaly_run"] == 5
+    assert change["anomaly_score"] > 0
 
 
 def test_logs_and_traces_are_bounded_and_normalized() -> None:
