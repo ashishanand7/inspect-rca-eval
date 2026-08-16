@@ -629,6 +629,19 @@ def render_markdown(analysis: Mapping[str, Any]) -> str:
             f"{row['mean_overall_delta']:+.3f} | {row['case_cluster_stderr']:.3f} | "
             f"{row['wins']}/{row['ties']}/{row['losses']} |"
         )
+    for row in analysis["paired_evidence_effects"]:
+        deltas = ", ".join(
+            f"{case.replace('Bank:', '#')} {value:+.3f}"
+            for case, value in row["case_deltas"].items()
+            if value != 0
+        )
+        lines.extend(
+            [
+                "",
+                f"Non-zero case contributions for `{row['evidence']} - "
+                f"{row['reference']}`: {deltas or 'none'}.",
+            ]
+        )
     baseline = analysis.get("prior_baseline_comparison")
     if baseline is not None:
         comparison = baseline["all_evidence"]
@@ -664,6 +677,42 @@ def render_markdown(analysis: Mapping[str, Any]) -> str:
                 f"{row['all_epochs_same_prediction_cases']}/{row['cases']} | "
                 f"{row['pairwise_semantic_agreement']:.1%} | "
                 f"{row['strict_outcome_stable_cases']}/{row['cases']} |"
+            )
+    lines.extend(
+        [
+            "",
+            "## Reliability and full-run resources",
+            "",
+            "| Evidence | Model | Runs | n | Limits | Sample retries | Tool errors | "
+            "First-submit pass | Total tokens | Estimated cost USD | Wall time |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+    )
+    for row in analysis["reliability"]["conditions"]:
+        tokens = "—" if row["run_total_tokens"] is None else f"{row['run_total_tokens']:.0f}"
+        cost = "—" if row["run_total_cost_usd"] is None else f"{row['run_total_cost_usd']:.4f}"
+        wall = "—" if row["run_wall_time_s"] is None else f"{row['run_wall_time_s']:.0f}s"
+        lines.append(
+            f"| {row['evidence']} | {row['model_name']} | {row['resource_runs']} | "
+            f"{row['samples']} | {row['sample_limits']} | {row['sample_retries']} | "
+            f"{row['tool_errors']} | {row['first_submit_passes']}/"
+            f"{row['submitted_samples']} | {tokens} | {cost} | {wall} |"
+        )
+    consensus = analysis["shared_wrong_consensus"]
+    if consensus:
+        lines.extend(
+            [
+                "",
+                "## Cross-model shared wrong answers",
+                "",
+                "| Evidence | Epoch | Case | Models | Consensus | Target |",
+                "|---|---:|---|---:|---|---|",
+            ]
+        )
+        for row in consensus:
+            lines.append(
+                f"| {row['evidence']} | {row['epoch']} | {row['sample_id']} | "
+                f"{row['models']} | `{row['consensus_prediction']}` | `{row['target']}` |"
             )
     lines.extend(
         [
