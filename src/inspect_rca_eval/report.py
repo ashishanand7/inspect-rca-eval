@@ -75,6 +75,9 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
     condition_tool_calls: dict[tuple[str, str, str, str], Counter[str]] = defaultdict(
         Counter
     )
+    condition_tool_errors: dict[tuple[str, str, str, str], Counter[str]] = defaultdict(
+        Counter
+    )
     condition_providers: dict[tuple[str, str, str, str], Counter[str]] = defaultdict(
         Counter
     )
@@ -107,6 +110,8 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
             for event in sample.events or []:
                 if isinstance(event, ToolEvent):
                     condition_tool_calls[condition][event.function] += 1
+                    if event.error is not None or event.failed:
+                        condition_tool_errors[condition][event.function] += 1
                 if not isinstance(event, ModelEvent):
                     continue
                 condition_model_calls[condition] += 1
@@ -181,6 +186,15 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
             "tool_usage": dict(
                 sorted(condition_tool_calls[(source, system, evidence, model)].items())
             ),
+            "tool_errors": sum(
+                condition_tool_errors[(source, system, evidence, model)].values()
+            ),
+            "rejected_submissions": condition_tool_errors[
+                (source, system, evidence, model)
+            ]["submit"],
+            "tool_error_usage": dict(
+                sorted(condition_tool_errors[(source, system, evidence, model)].items())
+            ),
             "providers": dict(
                 sorted(condition_providers[(source, system, evidence, model)].items())
             ),
@@ -251,8 +265,9 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
             "## Reliability and behavior",
             "",
             "| Evidence | Model | Limits | Sample retries | HTTP retries | Model calls | "
-            "Tool calls | Providers in raw call records |",
-            "|---|---|---:|---:|---:|---:|---:|---|",
+            "Tool calls | Tool errors | Rejected submissions | "
+            "Providers in raw call records |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
         ]
     )
     for row in summary["conditions"]:
@@ -262,7 +277,8 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
         lines.append(
             f"| {row['evidence']} | {row['model']} | {row['sample_limits']} | "
             f"{row['sample_retries']} | {row['http_retries']} | {row['model_calls']} | "
-            f"{row['tool_calls']} | {providers} |"
+            f"{row['tool_calls']} | {row['tool_errors']} | "
+            f"{row['rejected_submissions']} | {providers} |"
         )
     lines.extend(
         [
