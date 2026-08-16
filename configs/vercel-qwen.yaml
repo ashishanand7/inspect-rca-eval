@@ -1,5 +1,7 @@
 # Inspect run configuration for Qwen 3.7 Flash through Vercel AI Gateway.
 # Export AI_GATEWAY_API_KEY as OPENAI_API_KEY only for the Inspect child process.
+# Inspect 0.3.258 records but does not forward the Responses providerOptions
+# extension, so the final route must be read from gateway response metadata.
 model:
   model: openai/alibaba/qwen3.7-flash
   base_url: https://ai-gateway.vercel.sh/v1
@@ -15,5 +17,6 @@ model:
 
 metadata:
   gateway: vercel-ai-gateway
-  gateway_provider_policy: alibaba-only
+  gateway_provider_policy_requested: alibaba-only
+  gateway_provider_policy_enforced: false
   reasoning_policy: model-default
