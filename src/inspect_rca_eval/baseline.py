@@ -91,6 +91,41 @@ def leave_one_out_mode(
     return Counter(values).most_common(1)[0][0]
 
 
+def label_prior_diagnostics(
+    corpus_targets: Sequence[BenchmarkTarget],
+    selected_targets: Sequence[BenchmarkTarget],
+    field: RequestedField,
+) -> dict[str, Any]:
+    """Describe how strongly the corpus mode is represented in a selected slice."""
+
+    corpus_values = [
+        value
+        for target in corpus_targets
+        for cause in target.root_causes
+        if (value := _field_value(cause, field)) is not None
+    ]
+    if not corpus_values:
+        raise DatasetContractError(f"no {field} labels are available for prior diagnostics")
+    mode, corpus_count = Counter(corpus_values).most_common(1)[0]
+    selected_values = [
+        value
+        for target in selected_targets
+        if field in target.requested_fields
+        for cause in target.root_causes
+        if (value := _field_value(cause, field)) is not None
+    ]
+    selected_count = selected_values.count(mode)
+    return {
+        "modal_label": mode,
+        "corpus_matches": corpus_count,
+        "corpus_labels": len(corpus_values),
+        "corpus_share": corpus_count / len(corpus_values),
+        "selected_matches": selected_count,
+        "selected_labels": len(selected_values),
+        "selected_share": selected_count / len(selected_values) if selected_values else None,
+    }
+
+
 def parse_failure_count(instruction: str) -> int:
     """Read the query-stated number of failures without consulting its target."""
 
@@ -162,10 +197,12 @@ def evaluate_prior_baseline(
         sample_indices=sample_indices,
     )
     rows: list[dict[str, Any]] = []
+    selected_targets: list[BenchmarkTarget] = []
     for sample in samples:
         metadata = sample.metadata or {}
         source_index = int(metadata["source_row_index"])
         target = deserialize_target(str(sample.target))
+        selected_targets.append(target)
         cause_count = parse_failure_count(str(sample.input))
         if cause_count != len(target.root_causes):
             raise DatasetContractError(
@@ -190,10 +227,7 @@ def evaluate_prior_baseline(
             "prediction": prediction,
         }
         row.update(
-            {
-                key: value if math.isfinite(value) else None
-                for key, value in result.values.items()
-            }
+            {key: value if math.isfinite(value) else None for key, value in result.values.items()}
         )
         rows.append(row)
 
@@ -208,6 +242,10 @@ def evaluate_prior_baseline(
         "samples": len(rows),
         "dataset_sha256": first_metadata.get("dataset_sha256"),
         "selection_sha256": first_metadata.get("selection_sha256"),
+        "label_prior_diagnostics": {
+            field: label_prior_diagnostics(corpus_targets, selected_targets, field)
+            for field in _FIELDS[1:]
+        },
         "rows": rows,
     }
     for field in ("overall", "strict", *_FIELDS):
@@ -244,9 +282,31 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
         f"Dataset SHA-256: `{summary['dataset_sha256']}`  ",
         f"Selection SHA-256: `{summary['selection_sha256']}`",
         "",
-        "| Sample | Task | Fields | Overall | Strict | Time | Component | Reason |",
-        "|---|---|---|---:|---:|---:|---:|---:|",
+        "## Prior concentration",
+        "",
+        "| Field | Modal label | Full corpus | Selected requested labels |",
+        "|---|---|---:|---:|",
     ]
+    for field, diagnostic in summary["label_prior_diagnostics"].items():
+        lines.append(
+            f"| {field} | {diagnostic['modal_label']} | "
+            f"{diagnostic['corpus_matches']}/{diagnostic['corpus_labels']} "
+            f"({diagnostic['corpus_share']:.1%}) | "
+            f"{diagnostic['selected_matches']}/{diagnostic['selected_labels']} "
+            f"({diagnostic['selected_share']:.1%}) |"
+        )
+    lines.extend(
+        [
+            "",
+            "> A selected share above the corpus share makes this calibration floor easier",
+            "> to beat by label guessing and exposes selection sensitivity.",
+            "",
+            "## Per-case scores",
+            "",
+            "| Sample | Task | Fields | Overall | Strict | Time | Component | Reason |",
+            "|---|---|---|---:|---:|---:|---:|---:|",
+        ]
+    )
     for row in summary["rows"]:
         values = []
         for key in ("time", "component", "reason"):

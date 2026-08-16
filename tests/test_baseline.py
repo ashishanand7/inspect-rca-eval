@@ -5,6 +5,7 @@ import json
 import pytest
 
 from inspect_rca_eval.baseline import (
+    label_prior_diagnostics,
     leave_one_out_mode,
     parse_failure_count,
     prior_prediction,
@@ -22,6 +23,26 @@ def test_leave_one_out_mode_excludes_the_current_row() -> None:
 
     assert leave_one_out_mode(targets, "reason", excluded_index=1) == "disk"
     assert leave_one_out_mode(targets, "reason", excluded_index=0) == "network"
+
+
+def test_label_prior_diagnostics_exposes_slice_concentration() -> None:
+    corpus = [
+        BenchmarkTarget(root_causes=[RootCause(reason="disk")], requested_fields=["reason"]),
+        BenchmarkTarget(root_causes=[RootCause(reason="network")], requested_fields=["reason"]),
+        BenchmarkTarget(root_causes=[RootCause(reason="network")], requested_fields=["reason"]),
+        BenchmarkTarget(root_causes=[RootCause(reason="cpu")], requested_fields=["reason"]),
+    ]
+    selected = [corpus[1], corpus[2], corpus[3]]
+
+    assert label_prior_diagnostics(corpus, selected, "reason") == {
+        "modal_label": "network",
+        "corpus_matches": 2,
+        "corpus_labels": 4,
+        "corpus_share": 0.5,
+        "selected_matches": 2,
+        "selected_labels": 3,
+        "selected_share": 2 / 3,
+    }
 
 
 def test_prior_prediction_matches_requested_fields_and_window_midpoint() -> None:
