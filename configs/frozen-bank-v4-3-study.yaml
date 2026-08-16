@@ -1,0 +1,70 @@
+study:
+  id: frozen-bank-v4.3
+  scientific_revision: e7cdd8db3d1dfaff1645d373ca07c22f146faa18
+  prompt_version: rca-agent-v4.3-official-catalog
+  scorer_version: openrca-compatible-v2
+
+dataset:
+  source: microsoft/OpenRCA
+  upstream_revision: c1bd4af7f635171a1c31cdd567c07d698dff6abc
+  system: Bank
+  sample_indices: [15, 16, 17, 18, 19, 20, 21, 22, 23, 57]
+  dataset_sha256: 25e1c09cb948b8e54f8e2f880e7f961bdfab11866864cf4223368d752a9b55c6
+  selection_sha256: ced4a9409f2a1c55e41f9c84a1e27c767d130904a7e7c1a79e9f806fc47d7439
+
+models:
+  - name: Luna
+    config: configs/vercel-gateway-luna.yaml
+  - name: Qwen
+    config: configs/vercel-qwen.yaml
+  - name: DeepSeek
+    config: configs/vercel-deepseek.yaml
+  - name: Muse
+    config: configs/vercel-muse.yaml
+  - name: MiniMax
+    config: configs/vercel-minimax.yaml
+
+matrix:
+  # The all-evidence condition is the repeated primary estimate. Ablations are
+  # single-epoch paired diagnostics and are not treated as stable rankings.
+  all:
+    epochs: [1, 2, 3]
+  metrics:
+    epochs: [1]
+  metrics-traces:
+    epochs: [1]
+  expected_eval_runs: 25
+  expected_samples: 250
+
+limits:
+  message_limit: 120
+  total_tokens_per_sample: 1000000
+  time_seconds_per_sample: 900
+  cost_usd_per_sample: 1.0
+  max_samples_per_model: 2
+  max_connections_per_model: 2
+  request_retries: 3
+  request_timeout_seconds: 300
+  request_attempt_timeout_seconds: 300
+  whole_sample_retries: 1
+
+analysis:
+  primary_estimand: mean all-evidence overall score across models and three epochs
+  primary_uncertainty: standard error over ten case-level means
+  model_uncertainty: standard error over ten case means after averaging epochs
+  ablations: paired by epoch, model, and case; descriptive because each has one epoch
+  stability:
+    - epoch-mean standard deviation
+    - pairwise semantic answer agreement
+    - all-three-epochs answer consistency
+  resources: full-run tokens include work discarded by whole-sample retries
+  cost: estimated from a static rate table; gateway tiering may differ
+  baseline: telemetry-free leave-one-out label prior, reported only as transductive calibration
+  excluded:
+    - synthetic contract-fixture scores
+    - superseded 4k-output development pilot
+
+gateway:
+  service: Vercel AI Gateway
+  routing_source_of_truth: finalProvider in retained response metadata
+  caveat: Inspect AI 0.3.258 does not forward Responses providerOptions

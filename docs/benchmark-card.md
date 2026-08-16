@@ -8,9 +8,9 @@ OpenRCA task to Inspect AI while narrowing the model's access to auditable,
 read-only queries.
 
 - Version: `0.1.0`
-- Prompt: `rca-agent-v3`
+- Prompt: `rca-agent-v4.3-official-catalog`
 - Scorer: `openrca-compatible-v2`
-Upstream source: `microsoft/OpenRCA@c1bd4af7f635171a1c31cdd567c07d698dff6abc`
+- Upstream source: `microsoft/OpenRCA@c1bd4af7f635171a1c31cdd567c07d698dff6abc`
 
 ## Intended use
 
@@ -53,8 +53,11 @@ result and must never be compared with an OpenRCA paper result.
 
 ## Agent and tools
 
-The task uses Inspect's built-in ReAct agent with one submission attempt. Five
-tools are available in the full condition:
+The task uses Inspect's built-in ReAct agent. A typed submission tool rejects a
+malformed or query-mismatched field set before scoring, allowing the same
+trajectory to correct its output. Reports therefore distinguish first-submit
+contract compliance from final format validity. Five telemetry tools are
+available in the full condition:
 
 | Tool | Purpose | Bound |
 |---|---|---|
@@ -73,9 +76,10 @@ to compute an exact count.
 ablations. No condition provides shell, Python, network, or arbitrary path
 access.
 
-Default per-sample limits are 24 messages, 20,000 tokens, 300 seconds, and USD
-1.00. Runs using models without registered price data must provide cost data or
-explicitly disable the cost limit; do not silently remove it from paid runs.
+Default per-sample limits are 120 messages, 1,000,000 total tokens, 900 seconds,
+and USD 1.00. Provider configs cap each generated response separately. Runs
+using models without registered price data must provide cost data or explicitly
+disable the cost limit; do not silently remove it from paid runs.
 
 ## Scoring
 
@@ -119,6 +123,12 @@ parity tests against an independent transcription of the upstream scorer.
   Report model version/date and treat unusually strong results cautiously.
 - A tool call trace shows what the model accessed, not that its stated reasoning
   faithfully caused its answer.
+- Inspect AI 0.3.258's Responses adapter does not forward Vercel's
+  `providerOptions` extension. Requested routing policy is therefore not treated
+  as enforced; reports read the gateway's recorded final provider instead.
+- The static model-cost table cannot express gateway context-length tiers. Use
+  full-run token counts as the primary resource measure and label cost as an
+  estimate.
 
 ## Leakage and security checks
 
@@ -145,8 +155,9 @@ For each reported configuration:
 4. Run a 10-case pilot with at most two concurrent samples.
 5. Manually audit every pilot trace, parsing failure, and zero score.
 6. If the pilot passes, run the frozen configuration over the declared corpus.
-7. Report overall and strict scores with standard errors, plus system/task
-   slices, format/count failure rates, sample errors, cost, and latency.
+7. Report overall and strict scores with case-clustered standard errors, plus
+   system/task slices, format/count failure rates, sample errors, retries, full
+   run tokens, estimated cost, and latency.
 8. Preserve Inspect logs and generate a label-free report with
    `openrca-report`.
 
@@ -170,6 +181,10 @@ sample IDs, data fingerprint, evidence access, limits, and retry policy.
 
 ## Current status
 
-The fixture validator, unit suite, strict typing/lint, task discovery, and a
-three-sample deterministic Inspect run pass. Real-corpus model performance,
-human baselines, inter-rater checks, and cross-model comparisons remain pending.
+The fixture validator, 27-test unit/integration suite, strict typing/lint, task
+discovery, and three-sample deterministic Inspect run pass. A real ten-case Bank
+pilot also completed for `metrics`, `metrics-traces`, and `all`: 30/30 samples,
+zero sample errors, USD 0.05247 total cost, 0.167 mean overall, and zero strict
+solves in every condition. This single-epoch diagnostic does not establish a
+stable evidence ranking. Repeated epochs, held-out validation, human baselines,
+inter-rater checks, and cross-model comparisons remain pending.
