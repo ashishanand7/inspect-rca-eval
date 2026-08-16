@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import itertools
 import json
 import math
@@ -575,6 +576,8 @@ def analyze_study(
     reliability = summarize_logs(logs)
     for row in reliability["conditions"]:
         row["model_name"] = _model_name(str(row["model"]))
+    provenance = _provenance(logs)
+    provenance["analysis_module_sha256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     result: dict[str, Any] = {
         "scope": {
             "runs": len(logs),
@@ -584,7 +587,7 @@ def analyze_study(
             "epochs": sorted({record.epoch for record in records}),
             "cases": sorted({record.sample_id for record in records}),
         },
-        "provenance": _provenance(logs),
+        "provenance": provenance,
         "condition_epochs": condition_epochs,
         "all_evidence_repeated": {
             "aggregate": _aggregate_records(all_records),
@@ -801,6 +804,8 @@ def render_markdown(analysis: Mapping[str, Any]) -> str:
             f"Selection SHA-256: `{analysis['provenance']['selection_sha256']}`  ",
             f"Implementation revision: `{analysis['provenance']['implementation_revision']}`  ",
             f"Lockfile SHA-256: `{analysis['provenance']['uv_lock_sha256']}`",
+            f"Analysis module SHA-256: "
+            f"`{analysis['provenance']['analysis_module_sha256']}`",
             "",
             "> Estimated costs use the checked-in rate table and may not reproduce",
             "> gateway tiering exactly. Token counts are the stronger resource measure.",
