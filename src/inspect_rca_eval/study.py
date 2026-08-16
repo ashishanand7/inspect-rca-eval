@@ -733,6 +733,13 @@ def render_markdown(analysis: Mapping[str, Any]) -> str:
                 f"{row['pairwise_semantic_agreement']:.1%} | "
                 f"{row['strict_outcome_stable_cases']}/{row['cases']} |"
             )
+        lines.extend(
+            [
+                "",
+                "> Aggregate or strict-score stability does not imply diagnosis stability.",
+                "> Semantic agreement compares canonical parsed answers across epochs.",
+            ]
+        )
     lines.extend(
         [
             "",
