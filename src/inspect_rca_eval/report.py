@@ -5,12 +5,13 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from statistics import fmean
 from typing import Any
 
+from inspect_ai.event import ModelEvent, ToolEvent
 from inspect_ai.log import EvalLog, list_eval_logs, read_eval_log
 
 
@@ -19,6 +20,18 @@ def _number(value: object) -> float | None:
         return None
     numeric = float(value)
     return numeric if math.isfinite(numeric) else None
+
+
+def _amount(value: object) -> float | None:
+    """Parse finite cost metadata, which gateways commonly serialize as text."""
+
+    if isinstance(value, str):
+        try:
+            numeric = float(value)
+        except ValueError:
+            return None
+        return numeric if math.isfinite(numeric) else None
+    return _number(value)
 
 
 _SCORE_METRICS = (
@@ -55,6 +68,19 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
     groups: dict[tuple[str, str, str, str], list[dict[str, float]]] = defaultdict(list)
     conditions: dict[tuple[str, str, str, str], list[dict[str, float]]] = defaultdict(list)
     condition_errors: dict[tuple[str, str, str, str], int] = defaultdict(int)
+    condition_limits: dict[tuple[str, str, str, str], int] = defaultdict(int)
+    condition_sample_retries: dict[tuple[str, str, str, str], int] = defaultdict(int)
+    condition_http_retries: dict[tuple[str, str, str, str], int] = defaultdict(int)
+    condition_model_calls: dict[tuple[str, str, str, str], int] = defaultdict(int)
+    condition_tool_calls: dict[tuple[str, str, str, str], Counter[str]] = defaultdict(
+        Counter
+    )
+    condition_providers: dict[tuple[str, str, str, str], Counter[str]] = defaultdict(
+        Counter
+    )
+    condition_gateway_costs: dict[tuple[str, str, str, str], list[float]] = defaultdict(
+        list
+    )
     errors = 0
     samples_seen = 0
     for log in logs:
@@ -70,6 +96,37 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
             condition = (source, system, evidence, model)
             if sample.error is not None:
                 condition_errors[condition] += 1
+            if sample.limit is not None:
+                condition_limits[condition] += 1
+            sample_retries = sample.error_retries
+            condition_sample_retries[condition] += (
+                sample_retries
+                if isinstance(sample_retries, int)
+                else len(sample_retries or [])
+            )
+            for event in sample.events or []:
+                if isinstance(event, ToolEvent):
+                    condition_tool_calls[condition][event.function] += 1
+                if not isinstance(event, ModelEvent):
+                    continue
+                condition_model_calls[condition] += 1
+                condition_http_retries[condition] += event.retries or 0
+                if event.call is None or not isinstance(event.call.response, Mapping):
+                    continue
+                provider_metadata = event.call.response.get("provider_metadata")
+                if not isinstance(provider_metadata, Mapping):
+                    continue
+                gateway = provider_metadata.get("gateway")
+                if not isinstance(gateway, Mapping):
+                    continue
+                routing = gateway.get("routing")
+                if isinstance(routing, Mapping):
+                    provider = routing.get("finalProvider")
+                    if isinstance(provider, str):
+                        condition_providers[condition][provider] += 1
+                gateway_cost = _amount(gateway.get("gatewayCost"))
+                if gateway_cost is not None:
+                    condition_gateway_costs[condition].append(gateway_cost)
             score = (sample.scores or {}).get("root_cause_scorer")
             values: dict[str, float] = {}
             if score is not None and isinstance(score.value, Mapping):
@@ -112,8 +169,26 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
             "model": model,
             "samples": len(scores),
             "sample_errors": condition_errors[(source, system, evidence, model)],
+            "sample_limits": condition_limits[(source, system, evidence, model)],
+            "sample_retries": condition_sample_retries[
+                (source, system, evidence, model)
+            ],
+            "http_retries": condition_http_retries[(source, system, evidence, model)],
+            "model_calls": condition_model_calls[(source, system, evidence, model)],
+            "tool_calls": sum(
+                condition_tool_calls[(source, system, evidence, model)].values()
+            ),
+            "tool_usage": dict(
+                sorted(condition_tool_calls[(source, system, evidence, model)].items())
+            ),
+            "providers": dict(
+                sorted(condition_providers[(source, system, evidence, model)].items())
+            ),
         }
         row.update(_aggregate(scores))
+        gateway_costs = condition_gateway_costs[(source, system, evidence, model)]
+        row["recorded_gateway_cost_usd"] = sum(gateway_costs) if gateway_costs else None
+        row["gateway_cost_call_records"] = len(gateway_costs)
         condition_rows.append(row)
     return {
         "runs": len(logs),
@@ -137,8 +212,9 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
         "## Conditions",
         "",
         "| Evidence | Model | n | Errors | Overall | Strict | Format | Count | Time | "
-        "Component | Reason | Tokens | Total cost USD | Seconds |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "Component | Reason | Tokens | Estimated cost USD | Recorded gateway cost USD | "
+        "Seconds |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in summary["conditions"]:
         metrics = [
@@ -154,13 +230,39 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
             )
         ]
         cost = "—" if row["total_cost_usd"] is None else f"{row['total_cost_usd']:.4f}"
+        if row["recorded_gateway_cost_usd"] is None:
+            gateway_cost = "—"
+        else:
+            gateway_cost = (
+                f"{row['recorded_gateway_cost_usd']:.4f} "
+                f"({row['gateway_cost_call_records']}/{row['model_calls']} calls)"
+            )
         seconds = (
             "—" if row["mean_total_time_s"] is None else f"{row['mean_total_time_s']:.2f}"
         )
         lines.append(
             f"| {row['evidence']} | {row['model']} | {row['samples']} | "
             f"{row['sample_errors']} | {' | '.join(metrics)} | "
-            f"{row['mean_total_tokens']:.0f} | {cost} | {seconds} |"
+            f"{row['mean_total_tokens']:.0f} | {cost} | {gateway_cost} | {seconds} |"
+        )
+    lines.extend(
+        [
+            "",
+            "## Reliability and behavior",
+            "",
+            "| Evidence | Model | Limits | Sample retries | HTTP retries | Model calls | "
+            "Tool calls | Providers in raw call records |",
+            "|---|---|---:|---:|---:|---:|---:|---|",
+        ]
+    )
+    for row in summary["conditions"]:
+        providers = ", ".join(
+            f"{provider} ({count})" for provider, count in row["providers"].items()
+        ) or "—"
+        lines.append(
+            f"| {row['evidence']} | {row['model']} | {row['sample_limits']} | "
+            f"{row['sample_retries']} | {row['http_retries']} | {row['model_calls']} | "
+            f"{row['tool_calls']} | {providers} |"
         )
     lines.extend(
         [

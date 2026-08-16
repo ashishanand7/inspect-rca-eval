@@ -133,4 +133,14 @@ def test_inspect_react_tools_and_scorer_end_to_end(tmp_path: Path) -> None:
     assert summary["sample_errors"] == 0
     assert len(summary["groups"]) == 3
     assert all(row["overall"] == 1.0 for row in summary["groups"])
+    assert len(summary["conditions"]) == 3
+    for condition in summary["conditions"]:
+        assert condition["sample_limits"] == 0
+        assert condition["sample_retries"] == 0
+        assert condition["http_retries"] == 0
+        assert condition["model_calls"] == 6
+        assert condition["tool_calls"] == 6
+        assert condition["tool_usage"]["submit"] == 1
+        assert condition["providers"] == {}
+        assert condition["recorded_gateway_cost_usd"] is None
     assert "Synthetic contract-fixture" in render_markdown(summary)
