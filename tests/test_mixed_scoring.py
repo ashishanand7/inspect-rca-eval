@@ -18,6 +18,7 @@ from inspect_ai.solver import generate
 from inspect_ai.tool import ToolChoice, ToolInfo
 
 from inspect_rca_eval.models import BenchmarkTarget, RootCause, serialize_target
+from inspect_rca_eval.report import summarize_logs
 from inspect_rca_eval.scorer import root_cause_scorer, score_prediction
 
 
@@ -98,3 +99,10 @@ def test_unrequested_fields_are_nan_and_mixed_tasks_aggregate(tmp_path: Path) ->
     assert logs[0].status == "success"
     assert logs[0].samples is not None
     assert len(logs[0].samples) == 2
+    summary = summarize_logs(logs)
+    assert len(summary["conditions"]) == 1
+    condition = summary["conditions"][0]
+    assert condition["overall"] == 1.0
+    assert condition["time"] == 1.0
+    assert condition["component"] is None
+    assert condition["reason"] == 1.0

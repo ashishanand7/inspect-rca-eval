@@ -31,3 +31,17 @@ openai/minimax/minimax-m3:
   # uncached input rate conservatively if Inspect ever reports write tokens.
   input_cache_write: 0.30
   input_cache_read: 0.06
+
+openai/deepseek/deepseek-v4-flash-0731:
+  input: 0.20
+  output: 0.40
+  # No distinct write rate is published; use uncached input conservatively.
+  input_cache_write: 0.20
+  input_cache_read: 0.04
+
+openai/meta/muse-spark-1.2:
+  input: 1.25
+  output: 4.25
+  # No distinct write rate is published; use uncached input conservatively.
+  input_cache_write: 1.25
+  input_cache_read: 0.15

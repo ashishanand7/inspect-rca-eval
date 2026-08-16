@@ -49,6 +49,28 @@ set_model_info(
         reasoning_effort_default="medium",
     ),
 )
+set_model_info(
+    "openai/deepseek/deepseek-v4-flash-0731",
+    ModelInfo(
+        organization="DeepSeek",
+        model="DeepSeek V4 Flash 0731",
+        context_length=1_000_000,
+        output_tokens=384_000,
+        reasoning=True,
+        reasoning_effort_default="fixed",
+    ),
+)
+set_model_info(
+    "openai/meta/muse-spark-1.2",
+    ModelInfo(
+        organization="Meta",
+        model="Muse Spark 1.2",
+        context_length=1_048_576,
+        output_tokens=1_048_576,
+        reasoning=True,
+        reasoning_effort_default="fixed",
+    ),
+)
 
 __all__ = [
     "list_components",
