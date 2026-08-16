@@ -153,11 +153,15 @@ def _resolve_system_dir(root: Path, system: str) -> Path:
     )
 
 
-def parse_sample_indices(value: str | None) -> list[int] | None:
-    """Parse a comma-separated, zero-based source-row selection."""
+def parse_sample_indices(value: str | int | None) -> list[int] | None:
+    """Parse a scalar or comma-separated, zero-based source-row selection."""
 
     if value is None:
         return None
+    if isinstance(value, int):
+        if value < 0:
+            raise DatasetContractError("sample_indices cannot contain negative values")
+        return [value]
     parts = [part.strip() for part in value.split(",") if part.strip()]
     if not parts:
         raise DatasetContractError("sample_indices must contain at least one row index")
