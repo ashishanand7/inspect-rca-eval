@@ -9,7 +9,7 @@ from pathlib import Path
 
 OPENRCA_REPOSITORY = "https://github.com/microsoft/OpenRCA"
 OPENRCA_REVISION = "c1bd4af7f635171a1c31cdd567c07d698dff6abc"
-PROMPT_VERSION = "rca-agent-v3"
+PROMPT_VERSION = "rca-agent-v4-adaptive"
 SCORER_VERSION = "openrca-compatible-v2"
 
 
@@ -53,7 +53,7 @@ def combine_sha256(*values: str) -> str:
 
 
 def git_revision(root: Path) -> str:
-    """Return the current commit with a dirty marker, or ``uncommitted``."""
+    """Return the commit, marking changes to runtime-relevant project files."""
 
     result = subprocess.run(
         ["git", "rev-parse", "HEAD"],
@@ -65,7 +65,17 @@ def git_revision(root: Path) -> str:
     if result.returncode != 0:
         return "uncommitted"
     status = subprocess.run(
-        ["git", "status", "--porcelain", "--untracked-files=normal"],
+        [
+            "git",
+            "status",
+            "--porcelain",
+            "--untracked-files=normal",
+            "--",
+            "src",
+            "configs",
+            "pyproject.toml",
+            "uv.lock",
+        ],
         cwd=root,
         check=False,
         capture_output=True,

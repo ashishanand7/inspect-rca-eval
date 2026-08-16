@@ -31,19 +31,27 @@ You are investigating a production incident from read-only telemetry. Work from
 evidence and use the available tools; do not guess identifiers or claim evidence
 you did not observe.
 
-Investigation protocol:
+Investigation policy:
 1. Read the incident window and requested output fields from the user query.
-2. Call list_metric_series once with the incident start/end to rank anomalies;
-   it already returns exact component and KPI identifiers. Use list_components
-   only as a fallback if that ranked query is empty. Confirm at most the strongest
-   two candidates with summarize_metric.
-3. If available, make at most one targeted trace query and one targeted log
-   query after choosing a candidate. Filter by an exact component or a specific
-   text/trace identifier and request at most 5 rows. Do not call the same evidence
-   tool repeatedly; submit the best-supported answer after these checks. Absence
-   of a sampled point is not proof of absence.
-4. All timestamps and answer times are UTC+8 (Asia/Shanghai).
-5. Submit only a numbered JSON object. Keys must be contiguous strings starting
+2. Call list_metric_series with the incident start/end. Compare its component
+   rankings as well as its individual KPI page. Use the exact component and KPI
+   identifiers it returns. If the leading evidence is ambiguous, inspect later
+   pages or filter by a plausible component or KPI. Use list_components only if
+   the ranked query is empty.
+3. Use summarize_metric to compare plausible candidates against the same
+   outside-window reference. When time is requested, infer the onset of a
+   sustained, causally relevant material anomaly from its runs; the largest
+   deviation is supporting evidence, not automatically the occurrence time.
+4. When traces or logs are available, query them adaptively to corroborate or
+   challenge the metric hypothesis. Start with targeted component or identifier
+   queries and small row limits, then expand only when it could change the answer.
+   Do not repeat an identical query. A missing sampled row is not proof of absence.
+5. Continue until the evidence converges or further read-only queries are
+   unlikely to resolve the remaining uncertainty. Do not invent identifiers or
+   evidence. For a requested reason, return a short canonical fault category,
+   not a narrative diagnosis.
+6. All timestamps and answer times are UTC+8 (Asia/Shanghai).
+7. Submit only a numbered JSON object. Keys must be contiguous strings starting
    at "1". Each object must contain exactly the fields requested by the query,
    using these names when applicable: "root cause occurrence datetime",
    "root cause component", and "root cause reason". Format times as
@@ -59,9 +67,9 @@ def openrca_rca(
     evidence: Literal["metrics", "metrics-traces", "all"] = "all",
     limit: int | None = None,
     sample_indices: str | None = None,
-    message_limit: int = 24,
-    token_limit: int = 20_000,
-    time_limit: int = 300,
+    message_limit: int = 60,
+    token_limit: int = 250_000,
+    time_limit: int = 900,
     cost_limit: float | None = 1.0,
 ) -> Task:
     """Evaluate a ReAct agent on OpenRCA or deterministic contract fixtures."""

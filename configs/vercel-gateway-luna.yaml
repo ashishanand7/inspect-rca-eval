@@ -1,0 +1,24 @@
+# Inspect run configuration for GPT-5.6 Luna through Vercel AI Gateway.
+#
+# Inspect's OpenAI provider reads OPENAI_API_KEY, while Vercel's official
+# variable is AI_GATEWAY_API_KEY. At launch, export the local gateway key only
+# for the child process:
+#   OPENAI_API_KEY="$AI_GATEWAY_API_KEY" uv run inspect eval ... \
+#     --run-config configs/vercel-gateway-luna.yaml
+model:
+  model: openai/openai/gpt-5.6-luna
+  base_url: https://ai-gateway.vercel.sh/v1
+  config:
+    max_tokens: 65536
+    reasoning_effort: medium
+    extra_body:
+      providerOptions:
+        gateway:
+          only:
+            - azure
+  args:
+    responses_api: true
+
+metadata:
+  gateway: vercel-ai-gateway
+  gateway_provider_policy: azure-only

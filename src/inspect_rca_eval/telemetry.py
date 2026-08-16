@@ -15,7 +15,9 @@ from zoneinfo import ZoneInfo
 Source = Literal["metric", "log", "trace"]
 MAX_ROWS = 50
 MAX_COMPONENTS = 500
-MAX_RANKED_SERIES = 10
+MAX_SERIES_PAGE = 100
+DEFAULT_SERIES_PAGE = 20
+MAX_RANKED_COMPONENTS = 20
 DEFAULT_EVIDENCE_ROWS = 5
 MAX_LOG_CHARS = 500
 
@@ -101,6 +103,99 @@ def _percentile(values: list[float], quantile: float) -> float:
     if lower == upper:
         return ordered[lower]
     return ordered[lower] + (ordered[upper] - ordered[lower]) * (position - lower)
+
+
+def _anomaly_direction(value: float, low: float, high: float) -> Literal["high", "low"] | None:
+    if value > high:
+        return "high"
+    if value < low:
+        return "low"
+    return None
+
+
+def _anomaly_runs(
+    points: list[MetricPoint], low: float, high: float
+) -> list[dict[str, Any]]:
+    """Return chronological, same-direction runs outside the reference band."""
+
+    runs: list[dict[str, Any]] = []
+    current_direction: Literal["high", "low"] | None = None
+    current: list[MetricPoint] = []
+
+    def flush() -> None:
+        if not current or current_direction is None:
+            return
+        runs.append(
+            {
+                "start": current[0].time,
+                "end": current[-1].time,
+                "count": len(current),
+                "relative_to_baseline": current_direction,
+            }
+        )
+
+    for point in points:
+        direction = _anomaly_direction(point.value, low, high)
+        if direction is None:
+            flush()
+            current_direction = None
+            current = []
+        elif direction != current_direction:
+            flush()
+            current_direction = direction
+            current = [point]
+        else:
+            current.append(point)
+    flush()
+    return runs
+
+
+def _component_rankings(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Aggregate series-level scores into a bounded, actionable component view."""
+
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for item in series:
+        grouped.setdefault(str(item["component"]), []).append(item)
+
+    summaries: list[dict[str, Any]] = []
+    for component, items in grouped.items():
+        ordered = sorted(
+            items,
+            key=lambda item: (-float(item.get("anomaly_score", 0.0)), str(item["kpi"])),
+        )
+        top = ordered[:3]
+        scores = [float(item.get("anomaly_score", 0.0)) for item in top]
+        summaries.append(
+            {
+                "component": component,
+                "series_count": len(ordered),
+                "anomalous_series": sum(
+                    float(item.get("anomaly_score", 0.0)) > 0 for item in ordered
+                ),
+                "max_anomaly_score": round(scores[0], 6),
+                "top3_mean_anomaly_score": round(fmean(scores), 6),
+                "top_series": [
+                    {
+                        "kpi": item["kpi"],
+                        "anomaly_score": item["anomaly_score"],
+                        "anomaly_direction": item["anomaly_direction"],
+                        "anomaly_persistence": item["anomaly_persistence"],
+                    }
+                    for item in top
+                ],
+            }
+        )
+    summaries.sort(
+        key=lambda item: (
+            -float(item["max_anomaly_score"]),
+            -float(item["top3_mean_anomaly_score"]),
+            -int(item["anomalous_series"]),
+            str(item["component"]),
+        )
+    )
+    for rank, item in enumerate(summaries, start=1):
+        item["rank"] = rank
+    return summaries
 
 
 class TelemetryStore:
@@ -191,9 +286,15 @@ class TelemetryStore:
         name_contains: str | None = None,
         start: str | None = None,
         end: str | None = None,
+        offset: int = 0,
+        limit: int = DEFAULT_SERIES_PAGE,
     ) -> dict[str, Any]:
         """List series, optionally ranking anomalies in an incident window."""
 
+        if offset < 0:
+            raise TelemetryError("offset must be non-negative")
+        if not 1 <= limit <= MAX_SERIES_PAGE:
+            raise TelemetryError(f"limit must be between 1 and {MAX_SERIES_PAGE}")
         if (start is None) != (end is None):
             raise TelemetryError("start and end must be provided together")
         start_ts = parse_timestamp(start, self.timezone) if start is not None else None
@@ -269,12 +370,30 @@ class TelemetryStore:
             )
         else:
             series.sort(key=lambda item: (str(item["component"]), str(item["kpi"])))
-        result_limit = MAX_RANKED_SERIES if start_ts is not None else 200
-        return {
-            "series": series[:result_limit],
-            "truncated": len(series) > result_limit,
-            "returned_limit": result_limit,
+        page = series[offset : offset + limit]
+        next_offset = offset + len(page)
+        truncated = next_offset < len(series)
+        result: dict[str, Any] = {
+            "series": page,
+            "total_series": len(series),
+            "offset": offset,
+            "returned_count": len(page),
+            "returned_limit": limit,
+            "next_offset": next_offset if truncated else None,
+            "truncated": truncated,
         }
+        if start_ts is not None:
+            component_rankings = _component_rankings(series)
+            result.update(
+                {
+                    "component_rankings": component_rankings[:MAX_RANKED_COMPONENTS],
+                    "component_rankings_total": len(component_rankings),
+                    "component_rankings_truncated": (
+                        len(component_rankings) > MAX_RANKED_COMPONENTS
+                    ),
+                }
+            )
+        return result
 
     def summarize_metric(
         self,
@@ -296,21 +415,46 @@ class TelemetryStore:
         ]
         if not all_points:
             raise TelemetryError(f"metric series not found: {component}/{kpi}")
-        baseline = [point.value for point in all_points]
+        all_points.sort(key=lambda point: point.timestamp)
+        window = [point for point in all_points if start_ts <= point.timestamp <= end_ts]
+        if not window:
+            raise TelemetryError("metric series has no observations in the requested window")
+        reference = [
+            point.value for point in all_points if not start_ts <= point.timestamp <= end_ts
+        ]
+        baseline = reference or [point.value for point in all_points]
         low, median, high = (
             _percentile(baseline, 0.05),
             _percentile(baseline, 0.50),
             _percentile(baseline, 0.95),
         )
-        window = [point for point in all_points if start_ts <= point.timestamp <= end_ts]
-        if not window:
-            raise TelemetryError("metric series has no observations in the requested window")
         extreme = max(window, key=lambda point: abs(point.value - median))
         anomaly = "high" if extreme.value > high else "low" if extreme.value < low else "none"
+        anomaly_points = [
+            (point, _anomaly_direction(point.value, low, high)) for point in window
+        ]
+        anomaly_points = [(point, direction) for point, direction in anomaly_points if direction]
+        anomaly_runs = _anomaly_runs(window, low, high)
+        first_anomaly = anomaly_points[0] if anomaly_points else None
+        scale = max(high - low, abs(median) * 0.01, 1e-6)
+        material_low, material_high = low - (2 * scale), high + (2 * scale)
+        material_points = [
+            (point, _anomaly_direction(point.value, material_low, material_high))
+            for point in window
+        ]
+        material_points = [
+            (point, direction) for point, direction in material_points if direction
+        ]
+        material_runs = _anomaly_runs(window, material_low, material_high)
+        first_material = material_points[0] if material_points else None
         return {
             "component": component,
             "kpi": kpi,
-            "baseline_scope": "all observations in the selected telemetry directory",
+            "baseline_scope": (
+                "observations outside the selected incident window"
+                if reference
+                else "all observations; no outside-window reference was available"
+            ),
             "baseline_count": len(baseline),
             "baseline_p05": low,
             "baseline_p50": median,
@@ -324,6 +468,35 @@ class TelemetryStore:
                 "value": extreme.value,
                 "relative_to_baseline": anomaly,
             },
+            "anomalous_count": len(anomaly_points),
+            "anomalous_fraction": round(len(anomaly_points) / len(window), 6),
+            "first_anomaly": (
+                {
+                    "time": first_anomaly[0].time,
+                    "value": first_anomaly[0].value,
+                    "relative_to_baseline": first_anomaly[1],
+                }
+                if first_anomaly
+                else None
+            ),
+            "anomaly_runs": anomaly_runs[:10],
+            "anomaly_runs_truncated": len(anomaly_runs) > 10,
+            "material_anomaly_thresholds": {
+                "low": material_low,
+                "high": material_high,
+                "definition": "outside the reference p05/p95 band by two robust band widths",
+            },
+            "first_material_anomaly": (
+                {
+                    "time": first_material[0].time,
+                    "value": first_material[0].value,
+                    "relative_to_baseline": first_material[1],
+                }
+                if first_material
+                else None
+            ),
+            "material_anomaly_runs": material_runs[:10],
+            "material_anomaly_runs_truncated": len(material_runs) > 10,
         }
 
     def search_logs(

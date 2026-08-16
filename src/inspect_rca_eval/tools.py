@@ -51,19 +51,25 @@ def list_metric_series() -> Tool:
         name_contains: str | None = None,
         start: str | None = None,
         end: str | None = None,
+        offset: int = 0,
+        limit: int = 20,
     ) -> str:
-        """List metric series or rank anomalies in an incident window.
+        """Page metric series and rank components in an incident window.
 
         Args:
             component: Optional exact component identifier.
             name_contains: Optional case-insensitive substring for KPI names.
             start: Optional inclusive incident start in YYYY-MM-DD HH:MM:SS (UTC+8).
             end: Optional inclusive incident end; required when start is provided.
+            offset: Zero-based series offset for inspecting later ranked candidates.
+            limit: Number of series to return, from 1 to 100. Defaults to 20.
         """
 
         try:
             return _result(
-                _store().list_metric_series(component, name_contains, start, end)
+                _store().list_metric_series(
+                    component, name_contains, start, end, offset, limit
+                )
             )
         except TelemetryError as exc:
             raise _tool_error(exc) from exc
@@ -110,7 +116,7 @@ def search_logs() -> Tool:
             end: Inclusive end in YYYY-MM-DD HH:MM:SS (UTC+8).
             component: Exact component identifier, unless contains is provided.
             contains: Case-insensitive message substring, unless component is provided.
-            limit: Maximum returned rows, from 1 to 50; keep this at or below 5.
+            limit: Maximum returned rows, from 1 to 50. Start small and expand if justified.
         """
 
         try:
@@ -137,7 +143,7 @@ def query_traces() -> Tool:
             end: Inclusive end in YYYY-MM-DD HH:MM:SS (UTC+8).
             component: Exact component identifier, unless trace_id is provided.
             trace_id: Exact trace identifier, unless component is provided.
-            limit: Maximum returned rows, from 1 to 50; keep this at or below 5.
+            limit: Maximum returned rows, from 1 to 50. Start small and expand if justified.
         """
 
         try:

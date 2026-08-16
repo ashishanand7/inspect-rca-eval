@@ -15,13 +15,16 @@ def test_seconds_milliseconds_and_local_times_normalize() -> None:
     assert parse_timestamp("2021-03-04 18:09:00") == 1614852540
 
 
-def test_metric_baseline_precedes_window_filtering() -> None:
+def test_metric_summary_uses_outside_window_reference_and_onset() -> None:
     result = _case("bank-memory").summarize_metric(
         "Redis02", "memory_used_pct", "2021-03-04 18:00:00", "2021-03-04 18:30:00"
     )
-    assert result["baseline_count"] > result["window"]["count"]
+    assert result["baseline_scope"] == "observations outside the selected incident window"
+    assert result["baseline_count"] == 6
     assert result["window_max"] == 98
     assert result["largest_deviation"]["relative_to_baseline"] == "high"
+    assert result["first_material_anomaly"]["time"] == "2021-03-04 18:09:00"
+    assert result["material_anomaly_runs"][0]["start"] == "2021-03-04 18:09:00"
 
 
 def test_wide_and_long_metric_schemas_are_discovered() -> None:
@@ -56,6 +59,27 @@ def test_metric_series_can_rank_window_anomalies() -> None:
     assert root["window_count"] > 0
 
 
+def test_metric_series_supports_paging_and_component_rankings() -> None:
+    first = _case("bank-memory").list_metric_series(
+        start="2021-03-04 18:00:00",
+        end="2021-03-04 18:30:00",
+        limit=1,
+    )
+    second = _case("bank-memory").list_metric_series(
+        start="2021-03-04 18:00:00",
+        end="2021-03-04 18:30:00",
+        offset=1,
+        limit=1,
+    )
+    assert first["total_series"] == 2
+    assert first["next_offset"] == 1
+    assert first["truncated"]
+    assert second["next_offset"] is None
+    assert first["series"] != second["series"]
+    assert first["component_rankings"][0]["component"] == "Redis02"
+    assert first["component_rankings"][0]["top_series"][0]["kpi"] == "memory_used_pct"
+
+
 def test_logs_and_traces_are_bounded_and_normalized() -> None:
     market = _case("market-latency")
     logs = market.search_logs(
@@ -86,3 +110,7 @@ def test_invalid_query_bounds_fail_closed() -> None:
         _case("bank-memory").query_traces(
             "2021-03-04 18:00:00", "2021-03-04 18:30:00"
         )
+    with pytest.raises(TelemetryError, match="non-negative"):
+        _case("bank-memory").list_metric_series(offset=-1)
+    with pytest.raises(TelemetryError, match="between 1 and 100"):
+        _case("bank-memory").list_metric_series(limit=101)
