@@ -11,7 +11,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
-from statistics import fmean
+from statistics import fmean, stdev
 from typing import Any
 
 from inspect_rca_eval.dataset import (
@@ -139,6 +139,15 @@ def _mean(rows: Sequence[Mapping[str, Any]], key: str) -> float | None:
     return fmean(values) if values else None
 
 
+def _stderr(rows: Sequence[Mapping[str, Any]], key: str) -> float | None:
+    values = [
+        float(value)
+        for row in rows
+        if isinstance((value := row.get(key)), int | float) and math.isfinite(float(value))
+    ]
+    return stdev(values) / math.sqrt(len(values)) if len(values) > 1 else None
+
+
 def evaluate_prior_baseline(
     data_root: str | Path,
     system: str,
@@ -201,12 +210,24 @@ def evaluate_prior_baseline(
         "selection_sha256": first_metadata.get("selection_sha256"),
         "rows": rows,
     }
-    summary.update({field: _mean(rows, field) for field in ("overall", "strict", *_FIELDS)})
+    for field in ("overall", "strict", *_FIELDS):
+        summary[field] = _mean(rows, field)
+        summary[f"{field}_stderr"] = _stderr(rows, field)
     return summary
 
 
 def render_markdown(summary: Mapping[str, Any]) -> str:
     """Render a compact, explicitly qualified baseline report."""
+
+    def metric(key: str, include_stderr: bool = False) -> str:
+        value = summary.get(key)
+        if not isinstance(value, int | float):
+            return "—"
+        rendered = f"{float(value):.3f}"
+        error = summary.get(f"{key}_stderr")
+        if include_stderr and isinstance(error, int | float):
+            rendered += f" ± {float(error):.3f} SE"
+        return rendered
 
     lines = [
         "# Telemetry-free label-prior baseline",
@@ -215,8 +236,13 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
         "",
         f"System: `{summary['system']}`  ",
         f"Samples: {summary['samples']}  ",
-        f"Overall: {summary['overall']:.3f}  ",
-        f"Strict: {summary['strict']:.3f}",
+        f"Overall: {metric('overall', include_stderr=True)}  ",
+        f"Strict: {metric('strict', include_stderr=True)}  ",
+        f"Time: {metric('time')}  ",
+        f"Component: {metric('component')}  ",
+        f"Reason: {metric('reason')}  ",
+        f"Dataset SHA-256: `{summary['dataset_sha256']}`  ",
+        f"Selection SHA-256: `{summary['selection_sha256']}`",
         "",
         "| Sample | Task | Fields | Overall | Strict | Time | Component | Reason |",
         "|---|---|---|---:|---:|---:|---:|---:|",
