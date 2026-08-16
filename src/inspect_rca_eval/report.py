@@ -81,6 +81,8 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
     condition_tool_errors: dict[tuple[str, str, str, str], Counter[str]] = defaultdict(
         Counter
     )
+    condition_submitted_samples: dict[tuple[str, str, str, str], int] = defaultdict(int)
+    condition_first_submit_passes: dict[tuple[str, str, str, str], int] = defaultdict(int)
     condition_providers: dict[tuple[str, str, str, str], Counter[str]] = defaultdict(
         Counter
     )
@@ -110,11 +112,17 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
                 if isinstance(sample_retries, int)
                 else len(sample_retries or [])
             )
+            submitted = False
+            rejected_submission = False
             for event in sample.events or []:
                 if isinstance(event, ToolEvent):
                     condition_tool_calls[condition][event.function] += 1
-                    if event.error is not None or event.failed:
+                    tool_failed = event.error is not None or bool(event.failed)
+                    if tool_failed:
                         condition_tool_errors[condition][event.function] += 1
+                    if event.function == "submit":
+                        rejected_submission = rejected_submission or tool_failed
+                        submitted = submitted or not tool_failed
                 if not isinstance(event, ModelEvent):
                     continue
                 condition_model_calls[condition] += 1
@@ -135,6 +143,10 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
                 gateway_cost = _amount(gateway.get("gatewayCost"))
                 if gateway_cost is not None:
                     condition_gateway_costs[condition].append(gateway_cost)
+            if submitted:
+                condition_submitted_samples[condition] += 1
+                if not rejected_submission:
+                    condition_first_submit_passes[condition] += 1
             score = (sample.scores or {}).get("root_cause_scorer")
             values: dict[str, float] = {}
             if score is not None and isinstance(score.value, Mapping):
@@ -195,6 +207,12 @@ def summarize_logs(logs: Sequence[EvalLog]) -> dict[str, Any]:
             "rejected_submissions": condition_tool_errors[
                 (source, system, evidence, model)
             ]["submit"],
+            "submitted_samples": condition_submitted_samples[
+                (source, system, evidence, model)
+            ],
+            "first_submit_passes": condition_first_submit_passes[
+                (source, system, evidence, model)
+            ],
             "tool_error_usage": dict(
                 sorted(condition_tool_errors[(source, system, evidence, model)].items())
             ),
@@ -274,9 +292,9 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
             "## Reliability and behavior",
             "",
             "| Evidence | Model | Limits | Sample retries | HTTP retries | Model calls | "
-            "Tool calls | Tool errors | Rejected submissions | "
+            "Tool calls | Tool errors | First-submit pass | Rejected submissions | "
             "Providers in raw call records |",
-            "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
         ]
     )
     for row in summary["conditions"]:
@@ -287,6 +305,7 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
             f"| {row['evidence']} | {row['model']} | {row['sample_limits']} | "
             f"{row['sample_retries']} | {row['http_retries']} | {row['model_calls']} | "
             f"{row['tool_calls']} | {row['tool_errors']} | "
+            f"{row['first_submit_passes']}/{row['submitted_samples']} | "
             f"{row['rejected_submissions']} | {providers} |"
         )
     lines.extend(

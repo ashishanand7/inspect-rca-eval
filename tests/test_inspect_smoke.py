@@ -142,6 +142,8 @@ def test_inspect_react_tools_and_scorer_end_to_end(tmp_path: Path) -> None:
         assert condition["tool_calls"] == 6
         assert condition["tool_errors"] == 0
         assert condition["rejected_submissions"] == 0
+        assert condition["submitted_samples"] == 1
+        assert condition["first_submit_passes"] == 1
         assert condition["tool_usage"]["submit"] == 1
         assert condition["providers"] == {}
         assert condition["recorded_gateway_cost_usd"] is None
