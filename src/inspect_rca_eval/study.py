@@ -629,6 +629,34 @@ def render_markdown(analysis: Mapping[str, Any]) -> str:
             f"{row['mean_overall_delta']:+.3f} | {row['case_cluster_stderr']:.3f} | "
             f"{row['wins']}/{row['ties']}/{row['losses']} |"
         )
+    lines.extend(
+        [
+            "",
+            "### Requested-field diagnostics",
+            "",
+            "| Contrast | Field | Pairs | Mean Δ | Case-cluster SE |",
+            "|---|---|---:|---:|---:|",
+        ]
+    )
+    for row in analysis["paired_evidence_effects"]:
+        contrast = f"{row['evidence']} - {row['reference']}"
+        for metric in ("time", "component", "reason"):
+            effect = row["metric_deltas"][metric]
+            mean_delta = effect["mean_delta"]
+            stderr = effect["case_cluster_stderr"]
+            mean_cell = "—" if mean_delta is None else f"{mean_delta:+.3f}"
+            stderr_cell = "—" if stderr is None else f"{stderr:.3f}"
+            lines.append(
+                f"| {contrast} | {metric} | {effect['pairs']} | "
+                f"{mean_cell} | {stderr_cell} |"
+            )
+    lines.extend(
+        [
+            "",
+            "> Field rows include only cases that request that field; their denominators",
+            "> therefore differ from the 50-pair overall comparison.",
+        ]
+    )
     for row in analysis["paired_evidence_effects"]:
         deltas = ", ".join(
             f"{case.replace('Bank:', '#')} {value:+.3f}"
