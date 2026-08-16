@@ -475,7 +475,9 @@ def _provenance(logs: Sequence[EvalLog]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for field in fields:
         values = {json.dumps((log.eval.metadata or {}).get(field), sort_keys=True) for log in logs}
-        value = json.loads(next(iter(values))) if len(values) == 1 else sorted(values)
+        if len(values) != 1:
+            raise ValueError(f"study logs disagree on frozen provenance field {field!r}")
+        value = json.loads(next(iter(values)))
         if field == "dataset_sha256" and isinstance(value, list) and len(value) == 1:
             value = value[0]
         result[field] = value
@@ -484,9 +486,9 @@ def _provenance(logs: Sequence[EvalLog]) -> dict[str, Any]:
         for log in logs
         for sample in log.samples or []
     }
-    result["selection_sha256"] = (
-        next(iter(selection_values)) if len(selection_values) == 1 else sorted(selection_values)
-    )
+    if len(selection_values) != 1:
+        raise ValueError("study samples disagree on selection_sha256")
+    result["selection_sha256"] = next(iter(selection_values))
     return result
 
 
