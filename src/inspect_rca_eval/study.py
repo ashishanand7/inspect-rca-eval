@@ -204,13 +204,19 @@ def _paired_effects(records: Sequence[StudyRecord]) -> list[dict[str, Any]]:
         (record.evidence, record.epoch, record.model, record.sample_id): record
         for record in records
     }
+    observed_evidence = {record.evidence for record in records}
+    comparisons = [(evidence, "all") for evidence in sorted(observed_evidence - {"all"})]
+    if {"metrics", "metrics-traces"}.issubset(observed_evidence):
+        comparisons.append(("metrics-traces", "metrics"))
     effects: list[dict[str, Any]] = []
-    for evidence in sorted({record.evidence for record in records} - {"all"}):
+    for evidence, reference_evidence in comparisons:
         pairs: list[tuple[StudyRecord, StudyRecord]] = []
         for record in records:
             if record.evidence != evidence:
                 continue
-            reference = index.get(("all", record.epoch, record.model, record.sample_id))
+            reference = index.get(
+                (reference_evidence, record.epoch, record.model, record.sample_id)
+            )
             if reference is not None:
                 pairs.append((record, reference))
         if not pairs:
@@ -228,6 +234,24 @@ def _paired_effects(records: Sequence[StudyRecord]) -> list[dict[str, Any]]:
                 deltas.append(delta)
                 deltas_by_case[treatment.sample_id].append(delta)
             case_deltas = {case: fmean(values) for case, values in deltas_by_case.items()}
+            metric_deltas: dict[str, dict[str, Any]] = {}
+            for metric in _SCORES:
+                values_by_case: dict[str, list[float]] = defaultdict(list)
+                values: list[float] = []
+                for treatment, reference in selected:
+                    treatment_score = treatment.scores[metric]
+                    reference_score = reference.scores[metric]
+                    if treatment_score is None or reference_score is None:
+                        continue
+                    delta = treatment_score - reference_score
+                    values.append(delta)
+                    values_by_case[treatment.sample_id].append(delta)
+                clustered = [fmean(case_values) for case_values in values_by_case.values()]
+                metric_deltas[metric] = {
+                    "pairs": len(values),
+                    "mean_delta": _mean(values),
+                    "case_cluster_stderr": _stderr(clustered),
+                }
             return {
                 "pairs": len(deltas),
                 "mean_overall_delta": _mean(deltas),
@@ -236,6 +260,7 @@ def _paired_effects(records: Sequence[StudyRecord]) -> list[dict[str, Any]]:
                 "ties": sum(value == 0 for value in case_deltas.values()),
                 "losses": sum(value < 0 for value in case_deltas.values()),
                 "case_deltas": dict(sorted(case_deltas.items())),
+                "metric_deltas": metric_deltas,
             }
 
         by_model: dict[str, list[tuple[StudyRecord, StudyRecord]]] = defaultdict(list)
@@ -244,7 +269,8 @@ def _paired_effects(records: Sequence[StudyRecord]) -> list[dict[str, Any]]:
         effects.append(
             {
                 "evidence": evidence,
-                "reference": "all at the same epoch",
+                "reference": reference_evidence,
+                "matching": "same epoch, model, and case",
                 **summarize_pairs(pairs),
                 "by_model": [
                     {"model": model, **summarize_pairs(model_pairs)}
