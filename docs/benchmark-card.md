@@ -62,8 +62,8 @@ available in the full condition:
 | Tool | Purpose | Bound |
 |---|---|---|
 | `list_components` | Inventory identifiers and source files | 500 metric components |
-| `list_metric_series` | Inventory or window-ranked component/KPI pairs | Top 10 ranked; 200 unranked |
-| `summarize_metric` | Full-case baseline plus incident-window statistics | Aggregate only |
+| `list_metric_series` | Inventory or window-ranked component/KPI pairs | 20 rows by default; max 100 per page; top 10 change candidates |
+| `summarize_metric` | Outside-window baseline plus incident-window statistics | Aggregate only |
 | `query_traces` | Normalize targeted trace spans | 5 rows by default; hard max 50 |
 | `search_logs` | Filter targeted log text | 5 rows by default; hard max 50 |
 
@@ -113,8 +113,9 @@ parity tests against an independent transcription of the upstream scorer.
 - Exact reason strings can under-credit semantically equivalent diagnoses.
 - A ±60-second label is a practical tolerance, not proof that the model inferred
   causal onset.
-- Full-case percentile baselines include the incident. This preserves a general
-  day-level comparison but can be distorted by long incidents.
+- Outside-window percentile baselines can be sparse or unavailable. The metric
+  summarizer falls back to the full series only when no outside-window reference
+  exists, which can be distorted by a long incident.
 - Tool normalization necessarily drops source-specific columns. Raw-source
   parity should be spot-checked during pilots.
 - CSV files are streamed but rescanned across calls; full-corpus latency and the

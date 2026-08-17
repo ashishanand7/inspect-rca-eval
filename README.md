@@ -14,6 +14,8 @@ six-minute version: study finding, evidence ablation, reliability audit,
 architecture tour, scorer simulator, and interview-ready talking points. The
 frozen protocol is in
 [`configs/frozen-bank-v4-3-study.yaml`](configs/frozen-bank-v4-3-study.yaml).
+For a plain-language, end-to-end treatment, read the
+[`complete project explainer`](docs/project-explainer.md).
 
 ## What is implemented
 
@@ -176,10 +178,12 @@ implementation instead exposes typed, bounded operations. The trade-off is less
 exploratory freedom in exchange for a smaller leakage surface, comparable tool
 traces, and predictable output volume.
 
-Thresholds in `summarize_metric` are computed from the complete selected series
-before the incident window is applied. This prevents a subtle analysis bug where
-the fault window becomes its own baseline. Ranked metric discovery returns the
-top 10 series. Trace and log queries must be targeted, return five rows by
+Thresholds in `summarize_metric` use observations outside the incident window,
+falling back to the complete series only when no outside-window reference is
+available. This prevents a subtle analysis bug where the fault window becomes
+its own baseline. Windowed discovery returns the top 10 change candidates and
+top 20 component summaries; series pages default to 20 and allow at most 100
+rows per call. Trace and log queries must be targeted, return five rows by
 default, and retain a hard maximum of 50. Inspect also enforces message, token,
 time, and cost limits at the task level.
 
