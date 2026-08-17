@@ -9,10 +9,11 @@ locate a software failure from metrics, traces, and logs while the harness keeps
 labels private, constrains data access, scores deterministically, and records
 enough provenance to reproduce the run?
 
-**New here?** Open the [interactive walkthrough](docs/walkthrough.html) for a
-guided architecture tour, fixture data lab, scorer simulator, and interview-ready
-talking points. The underlying calculations are documented in the
-[fixture analysis](reports/fixture-analysis.md).
+**New here?** Open the [interactive walkthrough](docs/walkthrough.html) for the
+six-minute version: study finding, evidence ablation, reliability audit,
+architecture tour, scorer simulator, and interview-ready talking points. The
+frozen protocol is in
+[`configs/frozen-bank-v4-3-study.yaml`](configs/frozen-bank-v4-3-study.yaml).
 
 ## What is implemented
 
@@ -27,6 +28,9 @@ talking points. The underlying calculations are documented in the
   permutation for multi-cause incidents.
 - Dataset and implementation provenance in every task/sample, plus a label-free
   log summarizer for slicing results by system and task.
+- A frozen-study analyzer for paired evidence effects, case-clustered
+  uncertainty, repeat stability, shared wrong answers, and full retry-inclusive
+  resource accounting.
 - Three explicitly synthetic contract fixtures for fast local and CI checks.
 
 ```mermaid
@@ -48,20 +52,30 @@ ranges, and text filters, but never a filesystem path. It cannot read
 
 ## Current evidence
 
-As of 2026-08-14, on Python 3.13.7 and Inspect AI 0.3.258:
+As of 2026-08-17, on Python 3.13.7 and Inspect AI 0.3.258:
 
 | Check | Result |
 |---|---:|
-| Unit and integration tests | 23 passed |
+| Unit and integration tests | 40 passed |
 | Deterministic Inspect smoke samples | 3/3 completed and strictly scored |
 | Tool path exercised per smoke sample | inventory → series → metric → trace → log → submit |
 | Static checks | Ruff clean; mypy strict clean |
 | Package check | wheel installs in isolation; namespaced task resolves |
 | Bundled fixture fingerprint | `2c616f0809523e41ca20aacd3625a607fc9e0e10d85b76526b283413a6f2b289` |
+| Frozen real Bank study | 25 model runs; 250/250 retained samples; 0 terminal sample errors |
+| Repeated all-evidence primary | 0.178 ± 0.073 overall; 8/150 strict; 141/150 valid format |
+| Paired epoch-one diagnostics | all 0.157; metrics 0.273; metrics + traces 0.307 |
+| Semantic repeat stability | same answer in all epochs for 30/50 model–case cells; 102/135 valid pairs agree |
+| Full study resources | 57.30M retry-inclusive tokens; 11h 46m cumulative model-run time |
+| Frozen revision | `e7cdd8db3d1dfaff1645d373ca07c22f146faa18` |
 
 The smoke model is scripted to make predictable tool calls and correct
-submissions. This proves task/tool/scorer integration—not model RCA ability.
-No performance result on the real OpenRCA corpus is claimed yet.
+submissions. It proves task/tool/scorer integration, not model RCA ability.
+Synthetic scores and the superseded 4k-output development pilot are excluded
+from the frozen study. Read the concise
+[`findings memo`](reports/frozen-bank-v4-3-findings.md) first, then the
+machine-generated [`study analysis`](reports/frozen-bank-v4-3-analysis.md) for
+the complete tables and provenance boundary.
 
 ## Quick start
 
@@ -105,15 +119,22 @@ then validate one system before spending model budget:
 ```bash
 uv run openrca-validate /absolute/path/to/OpenRCA --system Bank --limit 10
 
-uv run inspect eval-set inspect_rca_eval/openrca_rca \
+uv run inspect eval inspect_rca_eval/openrca_rca \
   --model provider/model-name \
   -T dataset=openrca \
   -T data_root=/absolute/path/to/OpenRCA \
   -T system=Bank \
-  -T limit=10 \
+  -T sample_indices=15,16,17,18,19,20,21,22,23,57 \
+  -T message_limit=120 \
+  -T token_limit=1000000 \
+  -T time_limit=900 \
   --log-dir logs/pilot-bank \
   --max-samples 2 \
-  --retry-attempts 3
+  --max-connections 2 \
+  --max-retries 3 \
+  --retry-on-error=1 \
+  --no-fail-on-error \
+  --continue-on-fail
 ```
 
 Generate a report that omits prompts, targets, and raw telemetry:
@@ -141,7 +162,11 @@ For a focused review, read these in order:
 3. [`scorer.py`](src/inspect_rca_eval/scorer.py) — deterministic evaluation
    semantics.
 4. [`test_inspect_smoke.py`](tests/test_inspect_smoke.py) — end-to-end evidence.
-5. [`benchmark-card.md`](docs/benchmark-card.md) — validity, limitations, and
+5. [`study.py`](src/inspect_rca_eval/study.py) — frozen multi-run analysis and
+   provenance checks.
+6. [`frozen-bank-v4-3-findings.md`](reports/frozen-bank-v4-3-findings.md) —
+   candidate-facing interpretation and follow-up experiment.
+7. [`benchmark-card.md`](docs/benchmark-card.md) — validity, limitations, and
    release criteria.
 
 ## Design decisions
@@ -166,12 +191,12 @@ Inspect's native log data together form the reproducibility record.
 
 The next meaningful work is deliberately narrow:
 
-1. Run a 10-case Bank pilot with a real tool-capable model and manually audit
-   every tool trace.
-2. Run evidence-source ablations (`metrics`, `metrics-traces`, `all`) on the same
-   sample IDs.
-3. Expand across all systems only if the pilot has zero label leaks, zero parser
-   mismatches, and acceptable per-sample cost/error rates.
+1. Predeclare held-out Bank cases and randomize an intervention on candidate
+   ranking or causal evidence ordering.
+2. Keep the official exact scorer fixed, then test whether the intervention
+   improves diagnosis without increasing tool or submission failures.
+3. Extend the frozen design to Telecom and Market, and add a non-transductive
+   baseline plus a small human-on-call reference.
 
 See [the validation snapshot](reports/validation-summary.md) for what is already
 verified and what remains unclaimed.

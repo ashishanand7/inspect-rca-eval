@@ -621,10 +621,10 @@ def render_markdown(analysis: Mapping[str, Any]) -> str:
     lines = [
         "# Frozen Bank study analysis",
         "",
-        f"Runs: {scope['runs']}  ",
-        f"Retained final samples: {scope['samples']}  ",
-        f"Models: {len(scope['models'])}  ",
-        f"Cases: {len(scope['cases'])}",
+        f"- Runs: {scope['runs']}",
+        f"- Retained final samples: {scope['samples']}",
+        f"- Models: {len(scope['models'])}",
+        f"- Cases: {len(scope['cases'])}",
         "",
         "## Evidence conditions by epoch",
         "",
@@ -807,11 +807,12 @@ def render_markdown(analysis: Mapping[str, Any]) -> str:
             "",
             "## Reproducibility boundary",
             "",
-            f"Dataset SHA-256: `{analysis['provenance']['dataset_sha256']}`  ",
-            f"Selection SHA-256: `{analysis['provenance']['selection_sha256']}`  ",
-            f"Implementation revision: `{analysis['provenance']['implementation_revision']}`  ",
-            f"Lockfile SHA-256: `{analysis['provenance']['uv_lock_sha256']}`",
-            f"Analysis module SHA-256: "
+            f"- Dataset SHA-256: `{analysis['provenance']['dataset_sha256']}`",
+            f"- Selection SHA-256: `{analysis['provenance']['selection_sha256']}`",
+            f"- Implementation revision: "
+            f"`{analysis['provenance']['implementation_revision']}`",
+            f"- Lockfile SHA-256: `{analysis['provenance']['uv_lock_sha256']}`",
+            f"- Analysis module SHA-256: "
             f"`{analysis['provenance']['analysis_module_sha256']}`",
             "",
             "> Estimated costs use the checked-in rate table and may not reproduce",

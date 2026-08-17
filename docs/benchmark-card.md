@@ -160,10 +160,18 @@ For each reported configuration:
    run tokens, estimated cost, and latency.
 8. Preserve Inspect logs and generate a label-free report with
    `openrca-report`.
+9. For multi-model or repeated studies, run `openrca-study` over the completed
+   logs. Require matching frozen provenance, pair ablations by epoch/model/case,
+   cluster uncertainty by case, and report semantic answer stability separately
+   from score stability.
 
 For stochastic configurations, use at least three declared epochs and an
 explicit reducer. Never rerun only low-scoring samples without reporting the
 selection rule.
+
+The paid Bank study's predeclared matrix, limits, fingerprints, estimands, and
+exclusions are recorded in
+[`configs/frozen-bank-v4-3-study.yaml`](../configs/frozen-bank-v4-3-study.yaml).
 
 ## Pilot gates and stopping rules
 
@@ -181,10 +189,16 @@ sample IDs, data fingerprint, evidence access, limits, and retry policy.
 
 ## Current status
 
-The fixture validator, 27-test unit/integration suite, strict typing/lint, task
-discovery, and three-sample deterministic Inspect run pass. A real ten-case Bank
-pilot also completed for `metrics`, `metrics-traces`, and `all`: 30/30 samples,
-zero sample errors, USD 0.05247 total cost, 0.167 mean overall, and zero strict
-solves in every condition. This single-epoch diagnostic does not establish a
-stable evidence ranking. Repeated epochs, held-out validation, human baselines,
-inter-rater checks, and cross-model comparisons remain pending.
+The fixture validator, 40-test unit/integration suite, strict typing/lint, task
+discovery, and three-sample deterministic Inspect run pass. The frozen real
+Bank study completed 25 model runs and retained all 250 samples with zero
+terminal sample errors. The three-epoch all-evidence primary is
+0.178 ± 0.073 overall with 8 / 150 strict solves and 141 / 150 valid outputs.
+
+The paired epoch-one diagnostics scored 0.157 for all evidence, 0.273 for
+metrics only, and 0.307 for metrics plus traces. These are mechanism probes,
+not a stable evidence ranking: only 30 / 50 model–case cells kept the same
+canonical diagnosis across all three primary epochs. Twelve samples hit a
+declared scientific limit and eight used a whole-sample retry; no run was
+credit-limited. Held-out intervention testing, cross-system validation, human
+baselines, and inter-rater checks remain future work.
