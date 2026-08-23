@@ -9,8 +9,9 @@ locate a software failure from metrics, traces, and logs while the harness keeps
 labels private, constrains data access, scores deterministically, and records
 enough provenance to reproduce the run?
 
-**New here?** Open the [interactive walkthrough](docs/walkthrough.html) for the
-six-minute version: study finding, evidence ablation, reliability audit,
+**New here?** Open the
+[live interactive walkthrough](https://ashishanand7.github.io/inspect-rca-eval/walkthrough.html)
+for the six-minute version: study finding, evidence ablation, reliability audit,
 architecture tour, scorer simulator, and interview-ready talking points. The
 frozen protocol is in
 [`configs/frozen-bank-v4-3-study.yaml`](configs/frozen-bank-v4-3-study.yaml).
