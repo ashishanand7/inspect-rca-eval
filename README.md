@@ -70,7 +70,7 @@ As of 2026-08-17, on Python 3.13.7 and Inspect AI 0.3.258:
 | Paired epoch-one diagnostics | all 0.157; metrics 0.273; metrics + traces 0.307 |
 | Semantic repeat stability | same answer in all epochs for 30/50 model–case cells; 102/135 valid pairs agree |
 | Full study resources | 57.30M retry-inclusive tokens; 11h 46m cumulative model-run time |
-| Frozen revision | `e7cdd8db3d1dfaff1645d373ca07c22f146faa18` |
+| Frozen revision | `8e11b0847685a8386c2f731f889147d975a939bf` |
 
 The smoke model is scripted to make predictable tool calls and correct
 submissions. It proves task/tool/scorer integration, not model RCA ability.

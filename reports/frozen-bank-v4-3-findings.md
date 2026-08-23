@@ -27,7 +27,7 @@ apparent model result.
 | Primary | All evidence, three epochs, 150 trajectories |
 | Diagnostics | Metrics only and metrics plus traces, one paired epoch each, 100 trajectories |
 | Uncertainty | Standard error over ten case-level means |
-| Frozen runner | `e7cdd8db3d1dfaff1645d373ca07c22f146faa18` |
+| Frozen runner | `8e11b0847685a8386c2f731f889147d975a939bf` |
 
 The single-epoch comparisons below are paired by model and case. They are
 mechanism probes, not stable model rankings.

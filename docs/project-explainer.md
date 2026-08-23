@@ -586,7 +586,7 @@ rereading every byte of a multi-gigabyte corpus.
 The frozen scientific runner revision was:
 
 ```text
-e7cdd8db3d1dfaff1645d373ca07c22f146faa18
+8e11b0847685a8386c2f731f889147d975a939bf
 ```
 
 The study analyzer refuses to combine completed logs when key provenance fields

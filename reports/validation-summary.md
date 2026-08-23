@@ -27,7 +27,7 @@ validate plumbing only; their scores are excluded from the real study.
 |---|---:|
 | Corpus slice | OpenRCA Bank rows 15–23 and 57 |
 | Dataset SHA-256 | `25e1c09cb948b8e54f8e2f880e7f961bdfab11866864cf4223368d752a9b55c6` |
-| Scientific revision | `e7cdd8db3d1dfaff1645d373ca07c22f146faa18` |
+| Scientific revision | `8e11b0847685a8386c2f731f889147d975a939bf` |
 | Matrix | 5 models; 3 all-evidence epochs; 2 paired epoch-one ablations |
 | Completion | 25/25 runs; 250/250 retained samples; 0 terminal sample errors |
 | All-evidence primary | 0.178 ± 0.073 overall; 8/150 strict; 141/150 valid format |

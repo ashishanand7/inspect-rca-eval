@@ -1,6 +1,6 @@
 study:
   id: frozen-bank-v4.3
-  scientific_revision: e7cdd8db3d1dfaff1645d373ca07c22f146faa18
+  scientific_revision: 8e11b0847685a8386c2f731f889147d975a939bf
   prompt_version: rca-agent-v4.3-official-catalog
   scorer_version: openrca-compatible-v2
 

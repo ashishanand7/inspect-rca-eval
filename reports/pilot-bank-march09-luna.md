@@ -30,7 +30,7 @@ zero sample-limit events, and USD 0.05247 total recorded cost.
 | Sample concurrency | 2 |
 | Per-sample limits | 24 messages; 20k tokens; 300 s; USD 1.00 |
 | Dataset fingerprint | `25e1c09cb948b8e54f8e2f880e7f961bdfab11866864cf4223368d752a9b55c6` |
-| Implementation | `dafef3865b0dff250ae3e37e107fcff7f5bbff67` |
+| Implementation | `29303f1346d71b5ee219b8c7bb8b4a7a166065bf` |
 | Prompt | `rca-agent-v3` |
 | Scorer | `openrca-compatible-v2` |
 | Inspect AI | `0.3.258` |

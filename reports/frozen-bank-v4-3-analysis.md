@@ -123,7 +123,7 @@ Prior overall: 0.333. All-evidence paired delta: -0.156 ± 0.117 SE across cases
 
 - Dataset SHA-256: `25e1c09cb948b8e54f8e2f880e7f961bdfab11866864cf4223368d752a9b55c6`
 - Selection SHA-256: `ced4a9409f2a1c55e41f9c84a1e27c767d130904a7e7c1a79e9f806fc47d7439`
-- Implementation revision: `e7cdd8db3d1dfaff1645d373ca07c22f146faa18`
+- Implementation revision: `8e11b0847685a8386c2f731f889147d975a939bf`
 - Lockfile SHA-256: `410446fa46bc91f7ac4181284f434439c5ebbec72eed0009c761417a9e927a5b`
 - Analysis module SHA-256: `10f1f91213c43388f36fb9267f93160007593bb8ad4dd6faced0d581aef9fb49`
 
