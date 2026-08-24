@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Technical brief for a reproducible Inspect AI evaluation of telemetry-grounded root-cause analysis on Microsoft OpenRCA.">
+  <title>Inspect AI evaluation of root-cause analysis</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: light-dark(#f4f3ef, #0c1116);
+      --surface: light-dark(#ffffff, #131a21);
+      --surface-2: light-dark(#eceae4, #1b242d);
+      --ink: light-dark(#17212b, #edf1f4);
+      --muted: light-dark(#5d6872, #a3afb9);
+      --line: light-dark(#d8d5cd, #2c3742);
+      --blue: light-dark(#205f8c, #72b7e6);
+      --blue-soft: light-dark(#e4eef5, #142936);
+      --orange: light-dark(#a84b2d, #ee8d69);
+      --orange-soft: light-dark(#f5e8e1, #35221c);
+      --green: light-dark(#276747, #72c99a);
+      --amber: light-dark(#86620b, #dbbc67);
+      --red: light-dark(#9a3f3f, #ea8080);
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --serif: Iowan Old Style, Palatino Linotype, Book Antiqua, Georgia, serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--ink);
+      font: 400 16px/1.62 var(--sans);
+    }
+    a { color: var(--blue); }
+    button { font: inherit; }
+    :focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 58%, transparent); outline-offset: 3px; }
+    .shell { width: min(1080px, calc(100% - 2rem)); margin-inline: auto; }
+    .skip { position: absolute; top: -4rem; left: 1rem; z-index: 20; padding: .6rem .8rem; background: var(--ink); color: var(--page); }
+    .skip:focus { top: 1rem; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1, h2 { font-family: var(--serif); font-weight: 500; letter-spacing: -.035em; }
+    h1 { max-width: 840px; margin-bottom: 1.15rem; font-size: clamp(2.6rem, 6vw, 5.1rem); line-height: 1; }
+    h2 { margin-bottom: .7rem; font-size: clamp(2rem, 3.8vw, 3.15rem); line-height: 1.05; }
+    h3 { margin-bottom: .45rem; font-size: 1rem; }
+    code, .mono { font-family: var(--mono); }
+    p code { overflow-wrap: anywhere; word-break: break-word; }
+    .muted { color: var(--muted); }
+    .small { font-size: .84rem; }
+    .kicker { margin-bottom: .7rem; color: var(--orange); font: 600 .75rem/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+
+    .hero { padding: 4.5rem 0 2.25rem; }
+    .lede { max-width: 800px; color: var(--muted); font-size: clamp(1.05rem, 1.7vw, 1.22rem); }
+    .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.4rem; }
+    .button { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; padding: .6rem .9rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); text-decoration: none; }
+    .button:hover { border-color: var(--blue); }
+    .button.primary { border-color: var(--blue); background: var(--blue); color: light-dark(#fff, #07131b); }
+    .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin-top: 2.2rem; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--line); }
+    .fact { padding: 1rem; background: var(--surface); }
+    .fact strong { display: block; font: 500 clamp(1.6rem, 3vw, 2.25rem)/1.05 var(--serif); }
+    .fact span { color: var(--muted); font-size: .8rem; }
+
+    nav { position: sticky; top: 0; z-index: 10; border-block: 1px solid var(--line); background: color-mix(in srgb, var(--page) 92%, transparent); backdrop-filter: blur(12px); }
+    .nav-inner { display: flex; min-height: 54px; align-items: center; gap: .08rem; overflow-x: auto; }
+    .nav-inner a { flex: 0 0 auto; padding: .38rem .58rem; border-radius: 999px; color: var(--muted); font-size: .82rem; text-decoration: none; }
+    .nav-inner a:hover, .nav-inner a.active { background: var(--surface-2); color: var(--ink); }
+    .progress { height: 2px; }
+    .progress div { width: 0; height: 100%; background: var(--blue); }
+
+    main { padding-bottom: 4rem; }
+    section { padding: 4.7rem 0 .25rem; scroll-margin-top: 64px; }
+    .section-head { display: grid; grid-template-columns: minmax(0, .72fr) minmax(240px, .28fr); gap: 2rem; align-items: end; margin-bottom: 1.4rem; }
+    .section-head > p { margin-bottom: 0; color: var(--muted); }
+    .grid-2, .grid-3 { display: grid; gap: 1rem; }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .panel, .grid-2 > *, .grid-3 > * { min-width: 0; }
+    .panel { padding: 1.15rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+    .panel p:last-child, .callout p:last-child { margin-bottom: 0; }
+    .callout { padding: 1rem 1.05rem; border-left: 3px solid var(--blue); background: var(--blue-soft); }
+    .callout.caution { border-left-color: var(--amber); background: color-mix(in srgb, var(--amber) 9%, var(--surface)); }
+    .term { display: grid; grid-template-columns: 120px 1fr; gap: .8rem; padding: .85rem 0; border-bottom: 1px solid var(--line); }
+    .term:last-child { border-bottom: 0; }
+    .term strong { font-weight: 600; }
+    .term p { margin: 0; color: var(--muted); }
+
+    .pipeline { display: grid; grid-template-columns: repeat(6, minmax(110px, 1fr)); gap: .55rem; }
+    .step { position: relative; min-height: 132px; padding: .85rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    .step span { display: block; margin-bottom: .55rem; color: var(--orange); font: 600 .7rem var(--mono); }
+    .step strong { display: block; margin-bottom: .3rem; font-size: .9rem; }
+    .step p { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.45; }
+    .step:not(:last-child)::after { content: "→"; position: absolute; top: 52px; right: -.48rem; z-index: 2; color: var(--orange); font-size: 1.1rem; }
+    .boundary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+    .allowed, .blocked { padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+    .allowed { border-top: 3px solid var(--green); }
+    .blocked { border-top: 3px solid var(--red); }
+    .plain-list { margin: .6rem 0 0; padding-left: 1.15rem; }
+    .plain-list li + li { margin-top: .35rem; }
+
+    .design { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: .72rem .65rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-size: .77rem; font-weight: 600; }
+    td:not(:first-child) { font: 400 .79rem/1.5 var(--mono); }
+    .score-parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin-top: 1rem; }
+    .score-part { padding: .85rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    .score-part strong { display: block; font-size: .9rem; }
+    .score-part span { color: var(--muted); font-size: .78rem; }
+
+    .bar-chart { display: grid; gap: .9rem; margin-top: 1rem; }
+    .bar-row { display: grid; grid-template-columns: 145px minmax(0, 1fr) 100px; gap: .75rem; align-items: center; }
+    .bar-track { position: relative; height: 20px; border-radius: 999px; background: var(--surface-2); }
+    .bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--blue); }
+    .bar-fill.primary { background: var(--orange); }
+    .bar-value { text-align: right; font: 600 .76rem var(--mono); }
+    .bar-label { font-size: .88rem; }
+    .result-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(300px, .9fr); gap: 1rem; }
+    .number { margin: .2rem 0 .35rem; font: 500 clamp(2rem, 5vw, 3.5rem)/1 var(--serif); }
+    .number-label { color: var(--muted); font-size: .8rem; }
+    .delta { color: var(--green); font: 600 .82rem var(--mono); }
+
+    .case-switcher { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+    .case-button { min-height: 38px; padding: .42rem .72rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); cursor: pointer; }
+    .case-button[aria-selected="true"] { border-color: var(--blue); background: var(--blue); color: light-dark(#fff, #07131b); }
+    .case-grid { display: grid; grid-template-columns: minmax(260px, .75fr) minmax(0, 1.25fr); gap: 1rem; }
+    .channels { display: grid; gap: .55rem; }
+    .channel { padding: .8rem; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+    .channel.on { border-color: var(--green); background: color-mix(in srgb, var(--green) 8%, var(--surface)); }
+    .channel.off { color: var(--muted); opacity: .72; }
+    .channel.warning { border-color: var(--orange); background: var(--orange-soft); }
+    .channel strong { display: block; font: 600 .72rem var(--mono); text-transform: uppercase; }
+    .channel p { margin: .25rem 0 0; font-size: .82rem; }
+    .answer { padding: 1rem; border-radius: 12px; background: light-dark(#19232c, #080d11); color: #edf1f4; }
+    .answer code { font-size: .78rem; overflow-wrap: anywhere; }
+    .answer-lines { display: grid; gap: .55rem; margin-top: .9rem; }
+    .answer-line { display: grid; grid-template-columns: 128px 70px 1fr; gap: .6rem; padding-top: .55rem; border-top: 1px solid var(--line); align-items: start; }
+    .answer-line strong { font: 600 .72rem var(--mono); }
+    .pass { color: var(--green); }
+    .fail { color: var(--red); }
+    .answer-line code { font-size: .74rem; }
+
+    .split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(290px, .9fr); gap: 1rem; }
+    .sequence { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: .5rem; align-items: center; }
+    .sequence .panel { min-height: 128px; }
+    .arrow { color: var(--orange); }
+    .metric-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .7rem; }
+    .mini { padding: .85rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    .mini strong { display: block; font: 500 1.65rem/1.1 var(--serif); }
+    .mini span { color: var(--muted); font-size: .76rem; }
+    .evidence-list { display: grid; gap: .7rem; }
+    .evidence-item { padding-bottom: .7rem; border-bottom: 1px solid var(--line); }
+    .evidence-item:last-child { padding-bottom: 0; border-bottom: 0; }
+    .evidence-item strong { display: block; margin-bottom: .2rem; }
+    .evidence-item p { margin: 0; color: var(--muted); }
+
+    .links { display: flex; flex-wrap: wrap; gap: .55rem; }
+    .links a { padding: .4rem .65rem; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; font-size: .8rem; }
+    pre { max-width: 100%; margin: 1rem 0 0; padding: 1rem; overflow-x: auto; border-radius: 12px; background: light-dark(#19232c, #080d11); color: #edf1f4; font: 400 .78rem/1.55 var(--mono); }
+    footer { padding: 2.5rem 0 4rem; color: var(--muted); font-size: .8rem; }
+
+    @media (max-width: 900px) {
+      .section-head, .result-grid, .case-grid, .split { grid-template-columns: 1fr; }
+      .pipeline { grid-template-columns: repeat(3, 1fr); }
+      .step:nth-child(3)::after { display: none; }
+    }
+    @media (max-width: 650px) {
+      .shell { width: min(100% - 1.1rem, 1080px); }
+      .hero { padding-top: 2.8rem; }
+      .facts, .grid-2, .grid-3, .boundary-grid { grid-template-columns: 1fr; }
+      .pipeline { grid-template-columns: 1fr 1fr; }
+      .step:nth-child(even)::after { display: none; }
+      .bar-row { grid-template-columns: 108px minmax(0, 1fr) 84px; }
+      .score-parts { grid-template-columns: 1fr; }
+      .answer-line { grid-template-columns: 1fr; gap: .2rem; }
+      .sequence { grid-template-columns: 1fr; }
+      .sequence .arrow { transform: rotate(90deg); text-align: center; }
+      .term { grid-template-columns: 1fr; gap: .15rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="hero shell">
+    <p class="kicker">Technical project brief</p>
+    <h1>Evaluating telemetry-grounded root-cause analysis with Inspect AI</h1>
+    <p class="lede">This project adapts Microsoft OpenRCA into a reproducible evaluation. A tool-using model investigates bounded metrics, traces, and logs, then submits a root-cause diagnosis. A private scorer checks the diagnosis against the benchmark label. The study below compares five models on ten fixed Bank incidents.</p>
+    <div class="actions">
+      <a class="button primary" href="https://github.com/ashishanand7/inspect-rca-eval">View source code</a>
+      <a class="button" href="https://github.com/ashishanand7/inspect-rca-eval/blob/main/reports/frozen-bank-v4-3-findings.md">Read the findings memo</a>
+      <a class="button" href="https://github.com/ashishanand7/inspect-rca-eval/blob/main/docs/benchmark-card.md">Read the benchmark card</a>
+    </div>
+    <div class="facts" aria-label="Study summary">
+      <div class="fact"><strong>250</strong><span>retained model trajectories</span></div>
+      <div class="fact"><strong>5</strong><span>models through one gateway</span></div>
+      <div class="fact"><strong>10</strong><span>fixed OpenRCA Bank cases</span></div>
+      <div class="fact"><strong>3</strong><span>repeated all-evidence epochs</span></div>
+    </div>
+  </header>
+
+  <nav aria-label="Page sections">
+    <div class="shell nav-inner">
+      <a href="#overview">Overview</a>
+      <a href="#implementation">Implementation</a>
+      <a href="#study">Study design</a>
+      <a href="#results">Results</a>
+      <a href="#cases">Worked cases</a>
+      <a href="#reliability">Reliability</a>
+      <a href="#limits">Limits</a>
+      <a href="#reproduce">Reproduce</a>
+    </div>
+    <div class="progress" aria-hidden="true"><div id="progress"></div></div>
+  </nav>
+
+  <main id="main">
+    <section id="overview" class="shell">
+      <div class="section-head">
+        <div>
+          <p class="kicker">01 · Overview</p>
+          <h2>What is being evaluated?</h2>
+        </div>
+        <p>The task is closer to debugging a distributed system than answering a conventional question. The model must choose what evidence to inspect, connect signals across telemetry types, and return a structured diagnosis.</p>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>The practical question</h3>
+          <p>Can a model locate when a failure happened, which component was responsible, and why it failed, while operating through the same limited investigation interface on every case?</p>
+          <div class="callout">
+            <p>The benchmark result depends on more than the model. Tool design, candidate ordering, output validation, retry behavior, and scoring rules can all change what the final score means.</p>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Three terms used on this page</h3>
+          <div class="term"><strong>OpenRCA</strong><p>A Microsoft benchmark containing incidents, telemetry, and labeled root causes from simulated service systems.</p></div>
+          <div class="term"><strong>Inspect AI</strong><p>An open-source framework for running model evaluations and recording prompts, tool calls, outputs, scores, and resource use.</p></div>
+          <div class="term"><strong>Evaluation harness</strong><p>The code around the model: dataset loading, tools, instructions, limits, scoring, logging, and analysis.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="implementation" class="shell">
+      <div class="section-head">
+        <div>
+          <p class="kicker">02 · Implementation</p>
+          <h2>How one incident moves through the system</h2>
+        </div>
+        <p>The implementation keeps the answer private and gives the model a small read-only interface to the telemetry. Every step is recorded in an Inspect log.</p>
+      </div>
+      <div class="pipeline" aria-label="Evaluation pipeline">
+        <div class="step"><span>01</span><strong>Load case</strong><p>Read one OpenRCA incident and create a stable sample identifier.</p></div>
+        <div class="step"><span>02</span><strong>Build context</strong><p>Expose the system, time window, and available evidence—not the label.</p></div>
+        <div class="step"><span>03</span><strong>Investigate</strong><p>The model calls bounded metric, trace, and log tools.</p></div>
+        <div class="step"><span>04</span><strong>Submit</strong><p>A guard checks that the numbered JSON follows the task contract.</p></div>
+        <div class="step"><span>05</span><strong>Score</strong><p>A deterministic scorer compares time, component, and reason.</p></div>
+        <div class="step"><span>06</span><strong>Analyze</strong><p>Logs are summarized without exposing targets or raw telemetry.</p></div>
+      </div>
+      <div class="boundary-grid">
+        <div class="allowed">
+          <h3>The model can</h3>
+          <ul class="plain-list">
+            <li>list available components and telemetry series;</li>
+            <li>query bounded time windows for metrics and traces;</li>
+            <li>search logs with limited filters;</li>
+            <li>choose its own investigation sequence.</li>
+          </ul>
+        </div>
+        <div class="blocked">
+          <h3>The model cannot</h3>
+          <ul class="plain-list">
+            <li>open arbitrary files or run a shell;</li>
+            <li>read OpenRCA label files through a tool;</li>
+            <li>change the task limits or scorer;</li>
+            <li>submit free-form prose in place of the JSON answer.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="muted small" style="margin-top: .8rem;">The five telemetry operations normalize different Bank, Market, and Telecom CSV layouts behind one typed interface. Synthetic fixtures exercise this contract in tests; they are not included in the real-corpus results.</p>
+    </section>
+
+    <section id="study" class="shell">
+      <div class="section-head">
+        <div>
+          <p class="kicker">03 · Study design</p>
+          <h2>A fixed comparison before interpreting results</h2>
+        </div>
+        <p>The cases, models, evidence conditions, run limits, and analysis rules were frozen. The main result repeats the full evidence condition; the two ablations are single-epoch diagnostic comparisons.</p>
+      </div>
+      <div class="panel design">
+        <table>
+          <thead><tr><th>Dimension</th><th>Choice</th><th>Why it matters</th></tr></thead>
+          <tbody>
+            <tr><td>Corpus</td><td>Microsoft OpenRCA · Bank</td><td>Real benchmark cases rather than contract fixtures</td></tr>
+            <tr><td>Case selection</td><td>Rows 15–23 and 57</td><td>The same ten incidents in every run</td></tr>
+            <tr><td>Models</td><td>Luna, Qwen, DeepSeek, Muse, MiniMax</td><td>Five distinct models behind the same harness</td></tr>
+            <tr><td>Primary condition</td><td>Metrics + traces + logs · 3 epochs</td><td>150 trajectories used for the repeated estimate</td></tr>
+            <tr><td>Diagnostic ablations</td><td>Metrics only; metrics + traces · 1 epoch each</td><td>100 paired trajectories used to probe evidence effects</td></tr>
+            <tr><td>Uncertainty</td><td>Standard error over 10 case means</td><td>Repeated runs of one case are not treated as new cases</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="score-parts" aria-label="Scoring components">
+        <div class="score-part"><strong>Time</strong><span>Correct when within ±60 seconds of the labeled occurrence.</span></div>
+        <div class="score-part"><strong>Component</strong><span>Exact match against the component named by OpenRCA.</span></div>
+        <div class="score-part"><strong>Reason</strong><span>Exact match against the benchmark's canonical reason label.</span></div>
+      </div>
+      <p class="muted small" style="margin-top: .8rem;">The overall score is the average of the requested fields. “Strict” means every requested field and the number of causes are correct. Multi-cause answers use the best permutation rather than relying on answer order.</p>
+    </section>
+
+    <section id="results" class="shell">
+      <div class="section-head">
+        <div>
+          <p class="kicker">04 · Results</p>
+          <h2>More evidence did not improve this ten-case slice</h2>
+        </div>
+        <p>In the paired first epoch, both conditions without logs had a higher mean partial-credit score. This is a descriptive result on a small selected slice, not a general claim that logs reduce RCA quality.</p>
+      </div>
+      <div class="result-grid">
+        <figure class="panel" style="margin: 0;">
+          <h3>Mean overall score · paired epoch 1</h3>
+          <div class="bar-chart" role="img" aria-label="All evidence scored 0.157, metrics and traces scored 0.307, and metrics only scored 0.273.">
+            <div class="bar-row"><span class="bar-label">All evidence</span><span class="bar-track"><span class="bar-fill primary" style="width: 39.25%"></span></span><span class="bar-value">0.157 ± .077</span></div>
+            <div class="bar-row"><span class="bar-label">Metrics + traces</span><span class="bar-track"><span class="bar-fill" style="width: 76.75%"></span></span><span class="bar-value">0.307 ± .112</span></div>
+            <div class="bar-row"><span class="bar-label">Metrics only</span><span class="bar-track"><span class="bar-fill" style="width: 68.25%"></span></span><span class="bar-value">0.273 ± .112</span></div>
+          </div>
+          <figcaption class="muted small" style="margin-top: 1rem;">Bars are scaled to 0.40 for readability. Error values are standard errors across case-level means.</figcaption>
+        </figure>
+        <div class="grid-2">
+          <div class="panel"><div class="number">0.178 ± .073</div><div class="number-label">repeated all-evidence mean across three epochs</div></div>
+          <div class="panel"><div class="number">8 / 150</div><div class="number-label">strictly correct all-evidence trajectories</div></div>
+          <div class="panel"><div class="number">141 / 150</div><div class="number-label">valid final answers in the primary condition</div></div>
+          <div class="panel"><div class="number">30 / 50</div><div class="number-label">model–case cells with the same answer in all epochs</div></div>
+        </div>
+      </div>
+      <div class="callout caution" style="margin-top: 1rem;">
+        <p><strong>Important qualification.</strong> Case 57 accounts for about 86% of the metrics-only improvement over all evidence. The selected reason labels also make a telemetry-free prior unusually strong. The ablation is useful for locating a mechanism, but it is not a broad estimate of model quality.</p>
+      </div>
+    </section>
+
+    <section id="cases" class="shell">
+      <div class="section-head">
+        <div>
+          <p class="kicker">05 · Worked cases</p>
+          <h2>Two cases explain why the aggregate moved</h2>
+        </div>
+        <p>These are not anecdotes selected in place of the score. They are case-level traces used to explain two patterns visible across the frozen run matrix.</p>
+      </div>
+      <div class="case-switcher" role="tablist" aria-label="Worked cases">
+        <button class="case-button" role="tab" aria-selected="true" aria-controls="case-panel" data-case="57">Case 57 · evidence order</button>
+        <button class="case-button" role="tab" aria-selected="false" aria-controls="case-panel" data-case="21">Case 21 · shared ranking</button>
+      </div>
+      <div id="case-panel" class="case-grid" role="tabpanel">
+        <div id="case-channels" class="channels"></div>
+        <div class="panel">
+          <p class="kicker" id="case-kicker"></p>
+          <h3 id="case-title"></h3>
+          <p id="case-summary" class="muted"></p>
+          <div class="answer"><code id="case-target"></code></div>
+          <div id="case-answers" class="answer-lines"></div>
+          <p id="case-interpretation" class="small" style="margin: .9rem 0 0;"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="reliability" class="shell">
+      <div class="section-head">
+        <div>
+          <p class="kicker">06 · Reliability</p>
+          <h2>Operational behavior is part of the result</h2>
+        </div>
+        <p>A final score hides malformed submissions, tool errors, discarded retries, and provider changes. The analyzer therefore reports both retained answers and the work required to obtain them.</p>
+      </div>
+      <div class="split">
+        <div>
+          <div class="sequence" aria-label="Recovery sequence">
+            <div class="panel"><h3>Model submits</h3><p class="muted small">The answer may be correct, malformed, or inconsistent with the requested fields.</p></div>
+            <span class="arrow">→</span>
+            <div class="panel"><h3>Guard validates</h3><p class="muted small">Invalid JSON and query mismatches are rejected before final scoring.</p></div>
+            <span class="arrow">→</span>
+            <div class="panel"><h3>Inspect records</h3><p class="muted small">The retained answer, errors, retries, route metadata, tokens, and time remain auditable.</p></div>
+          </div>
+          <div class="callout" style="margin-top: 1rem;"><p>Only 61 of 141 valid all-evidence samples passed the answer contract on their first submit call. The guard rejected 82 malformed or query-mismatched submissions. This distinction would disappear in a score-only report.</p></div>
+        </div>
+        <div class="metric-grid">
+          <div class="mini"><strong>57.30M</strong><span>retry-inclusive tokens in the full study</span></div>
+          <div class="mini"><strong>11h 46m</strong><span>cumulative model-run time</span></div>
+          <div class="mini"><strong>6</strong><span>whole-sample retries</span></div>
+          <div class="mini"><strong>0</strong><span>terminal sample errors</span></div>
+        </div>
+      </div>
+      <div class="panel design" style="margin-top: 1rem;">
+        <h3>All-evidence repeat stability</h3>
+        <table>
+          <thead><tr><th>Model</th><th>Mean score</th><th>Epoch SD</th><th>Same answer in all epochs</th><th>Pairwise agreement</th></tr></thead>
+          <tbody>
+            <tr><td>DeepSeek</td><td>0.244 ± .097</td><td>.111</td><td>4 / 10</td><td>66.7%</td></tr>
+            <tr><td>Luna</td><td>0.106 ± .070</td><td>.019</td><td>9 / 10</td><td>93.3%</td></tr>
+            <tr><td>MiniMax</td><td>0.122 ± .065</td><td>.107</td><td>2 / 10</td><td>47.6%</td></tr>
+            <tr><td>Muse</td><td>0.283 ± .122</td><td>.029</td><td>8 / 10</td><td>83.3%</td></tr>
+            <tr><td>Qwen</td><td>0.133 ± .078</td><td>.029</td><td>7 / 10</td><td>76.7%</td></tr>
+          </tbody>
+        </table>
+        <p class="muted small" style="margin: .8rem 0 0;">A stable strict outcome can simply mean the model was wrong in the same binary sense each time. Canonical answer agreement shows whether the diagnosis itself was stable.</p>
+      </div>
+    </section>
+
+    <section id="limits" class="shell">
+      <div class="section-head">
+        <div>
+          <p class="kicker">07 · Interpretation</p>
+          <h2>What the study supports—and what it does not</h2>
+        </div>
+        <p>The project is most useful as an evaluation-design study. It identifies concrete ways in which an observation scaffold can shape cross-model behavior.</p>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Supported by the collected evidence</h3>
+          <div class="evidence-list">
+            <div class="evidence-item"><strong>Evidence presentation changed outcomes.</strong><p>The paired first-epoch scores and Case 57 traces show that adding salient downstream logs can shift the submitted reason.</p></div>
+            <div class="evidence-item"><strong>A shared scaffold can create shared errors.</strong><p>All 25 trajectories chose the same rank-one distractor in Case 21, across five models and three evidence settings.</p></div>
+            <div class="evidence-item"><strong>Repeated runs change the interpretation.</strong><p>Aggregate score stability and diagnosis stability were materially different.</p></div>
+            <div class="evidence-item"><strong>Provenance needs actual route metadata.</strong><p>Retained responses showed upstream route drift even when the requested model name did not change.</p></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Not established by this study</h3>
+          <div class="evidence-list">
+            <div class="evidence-item"><strong>That logs are generally harmful.</strong><p>The comparison uses ten selected Bank cases, and one incident explains most of the measured difference.</p></div>
+            <div class="evidence-item"><strong>A stable ranking of the five models.</strong><p>The evidence ablations have one epoch, uncertainty is wide, and the goal was harness diagnosis rather than a leaderboard.</p></div>
+            <div class="evidence-item"><strong>Performance on the full OpenRCA benchmark.</strong><p>Market, Telecom, and held-out Bank cases were not evaluated in this study.</p></div>
+            <div class="evidence-item"><strong>Semantic equivalence of near-miss labels.</strong><p>The official score intentionally uses exact reason strings; a semantic diagnostic was not added after seeing results.</p></div>
+          </div>
+        </div>
+      </div>
+      <div class="callout caution" style="margin-top: 1rem;"><p>A reasonable next experiment is to predeclare held-out cases, randomize candidate presentation, and compare the current series-level ranker with component-level aggregation. The exact OpenRCA score should remain primary, with any semantic reason analysis declared separately in advance.</p></div>
+    </section>
+
+    <section id="reproduce" class="shell">
+      <div class="section-head">
+        <div>
+          <p class="kicker">08 · Reproducibility</p>
+          <h2>Code, protocol, and audit trail</h2>
+        </div>
+        <p>The repository includes the evaluation task, fixed study configuration, generated analysis, tests, dependency lockfile, and hashes for the dataset selection and implementation.</p>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Run local checks</h3>
+          <pre>uv sync --extra dev --locked
+uv run openrca-validate --fixtures
+uv run pytest
+uv run ruff check .
+uv run mypy src tests</pre>
+          <p class="muted small" style="margin-top: .8rem;">The synthetic fixtures validate the adapter, tools, agent loop, submission contract, and scorer without claiming a real OpenRCA result.</p>
+        </div>
+        <div class="panel">
+          <h3>Review the evidence</h3>
+          <div class="links">
+            <a href="https://github.com/ashishanand7/inspect-rca-eval">Repository</a>
+            <a href="https://github.com/ashishanand7/inspect-rca-eval/blob/main/reports/frozen-bank-v4-3-findings.md">Findings memo</a>
+            <a href="https://github.com/ashishanand7/inspect-rca-eval/blob/main/reports/frozen-bank-v4-3-analysis.md">Generated analysis</a>
+            <a href="https://github.com/ashishanand7/inspect-rca-eval/blob/main/docs/benchmark-card.md">Benchmark card</a>
+            <a href="https://github.com/ashishanand7/inspect-rca-eval/blob/main/configs/frozen-bank-v4-3-study.yaml">Frozen configuration</a>
+            <a href="https://github.com/microsoft/OpenRCA">OpenRCA</a>
+            <a href="https://inspect.aisi.org.uk/">Inspect AI</a>
+          </div>
+          <p class="small" style="margin-top: 1rem;"><strong>Frozen implementation revision</strong><br><code>8e11b0847685a8386c2f731f889147d975a939bf</code></p>
+          <p class="small"><strong>Dataset SHA-256</strong><br><code>25e1c09cb948b8e54f8e2f880e7f961bdfab11866864cf4223368d752a9b55c6</code></p>
+          <p class="small"><strong>Selection SHA-256</strong><br><code>ced4a9409f2a1c55e41f9c84a1e27c767d130904a7e7c1a79e9f806fc47d7439</code></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="shell">
+    <p>This page summarizes the frozen Bank v4.3 study. Resource totals include work discarded by whole-sample retries. Estimated gateway costs are omitted because static rate tables do not capture every provider tier; token counts are the stronger resource measure.</p>
+  </footer>
+
+  <script>
+    const cases = {
+      57: {
+        kicker: "Case 57 · symptom capture",
+        title: "Downstream log activity displaced a causal metric signal",
+        summary: "The official reason is high disk I/O read usage. The evidence conditions produced a controlled contrast on the same five model–case pairs.",
+        target: 'Target: {"root cause reason": "high disk I/O read usage"}',
+        channels: [
+          ["Metrics", "on", "Disk-read telemetry exposed the labeled failure mode."],
+          ["Traces", "on", "Adding traces did not change the exact reason in this case."],
+          ["Logs", "warning", "Full-GC and last-ditch collection messages made downstream memory symptoms salient."]
+        ],
+        answers: [
+          ["Metrics only", "pass", "5 / 5 exact", "high disk I/O read usage"],
+          ["Metrics + traces", "pass", "5 / 5 exact", "high disk I/O read usage"],
+          ["All evidence", "fail", "0 / 5 exact", "3× JVM OOM Heap; 2× high disk space usage"]
+        ],
+        interpretation: "Across all three all-evidence epochs, 13 of 15 answers remained one of the two downstream symptom labels. DeepSeek returned the exact disk-I/O reason twice, so the effect is not deterministic."
+      },
+      21: {
+        kicker: "Case 21 · ranker-induced consensus",
+        title: "Five models inherited the same ordered distractor",
+        summary: "The metric-discovery tool ranked a Tomcat04 disk-read blip first. The labeled MG02 network event appeared seventh in the same candidate list.",
+        target: 'Target: {"component": "MG02", "time": "2021-03-09 16:56:00"}',
+        channels: [
+          ["Rank 1", "warning", "Tomcat04 at 16:51 · anomaly score 2.360 · distractor"],
+          ["Rank 7", "on", "MG02 at 16:56 · anomaly score 0.806 · labeled event"],
+          ["Shared view", "warning", "Every model received the same ordering from the harness."]
+        ],
+        answers: [
+          ["All evidence", "fail", "15 / 15 same", "Tomcat04 at 16:51"],
+          ["Metrics + traces", "fail", "5 / 5 same", "Tomcat04 at 16:51"],
+          ["Metrics only", "fail", "5 / 5 same", "Tomcat04 at 16:51"]
+        ],
+        interpretation: "Agreement across models is not independent confirmation when the models share the same ordered observation scaffold. This case makes candidate aggregation and ranking a concrete intervention target."
+      }
+    };
+
+    const escapeHtml = value => value.replace(/[&<>'"]/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"})[char]);
+    function showCase(id) {
+      const item = cases[id];
+      document.querySelectorAll(".case-button").forEach(button => button.setAttribute("aria-selected", String(button.dataset.case === String(id))));
+      document.getElementById("case-kicker").textContent = item.kicker;
+      document.getElementById("case-title").textContent = item.title;
+      document.getElementById("case-summary").textContent = item.summary;
+      document.getElementById("case-target").textContent = item.target;
+      document.getElementById("case-interpretation").textContent = item.interpretation;
+      document.getElementById("case-channels").innerHTML = item.channels.map(channel => `<div class="channel ${channel[1]}"><strong>${escapeHtml(channel[0])}</strong><p>${escapeHtml(channel[2])}</p></div>`).join("");
+      document.getElementById("case-answers").innerHTML = item.answers.map(answer => `<div class="answer-line"><strong>${escapeHtml(answer[0])}</strong><span class="${answer[1]}">${escapeHtml(answer[2])}</span><code>${escapeHtml(answer[3])}</code></div>`).join("");
+    }
+
+    document.querySelectorAll(".case-button").forEach(button => button.addEventListener("click", () => showCase(button.dataset.case)));
+    showCase(57);
+
+    const sectionLinks = [...document.querySelectorAll(".nav-inner a")];
+    const sections = sectionLinks.map(link => document.querySelector(link.getAttribute("href")));
+    const updateNavigation = () => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      document.getElementById("progress").style.width = `${max > 0 ? (scrollY / max) * 100 : 0}%`;
+      const current = [...sections].reverse().find(section => section.getBoundingClientRect().top <= 100) || sections[0];
+      sectionLinks.forEach(link => link.classList.toggle("active", link.getAttribute("href") === `#${current.id}`));
+    };
+    addEventListener("scroll", updateNavigation, {passive: true});
+    addEventListener("resize", updateNavigation);
+    updateNavigation();
+  </script>
+</body>
+</html>
